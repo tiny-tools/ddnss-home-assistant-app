@@ -1,0 +1,45 @@
+---
+configuration:
+  update_key:
+    name: Update-Key
+    description: >-
+      Der Update-Key Ihres ddnss.de-Kontos (Control Center > Update-Zugangsdaten). Er muss für die unten
+      genannten Hosts gelten.
+  hosts:
+    name: Hostnamen
+    description: >-
+      Vollständige Hostnamen, zum Beispiel nas-zuhause.ddnss.de. „all“ aktualisiert alle Hosts, für die der
+      Key gilt. Mit *.nas-zuhause.ddnss.de erhalten Sie ein Wildcard-Zertifikat.
+  ipv4:
+    name: IPv4 aktualisieren (A-Record)
+    description: Setzt den A-Record auf die öffentliche IPv4-Adresse dieser Home-Assistant-Installation.
+  ipv6:
+    name: IPv6 aktualisieren (AAAA-Record)
+    description: >-
+      Setzt den AAAA-Record auf die IPv6-Adresse, mit der dieser Home-Assistant-Host ddnss.de erreicht.
+      Voraussetzung sind eine öffentliche IPv6-Adresse und aktiviertes IPv6 im Docker-Netz des Supervisors.
+  interval:
+    name: Intervall
+    description: Sekunden zwischen zwei Aktualisierungen (mindestens 300).
+  lets_encrypt:
+    name: Let's Encrypt
+    description: Zertifikat für die oben genannten Hostnamen über die DNS-01-Challenge.
+    fields:
+      accept_terms:
+        name: Let's-Encrypt-Bedingungen akzeptieren
+        description: >-
+          Schaltet Zertifikate ein. Damit akzeptieren Sie das Subscriber Agreement von Let's Encrypt. Während
+          ein Zertifikat ausgestellt wird, ersetzt die App alle TXT-Records der Hostnamen.
+      staging:
+        name: Staging-Umgebung
+        description: >-
+          Nutzt die Staging-Umgebung von Let's Encrypt zum Testen. Browser vertrauen diesen Zertifikaten nicht.
+      algo:
+        name: Schlüsselalgorithmus
+        description: Algorithmus des privaten Schlüssels (rsa, prime256v1 oder secp384r1).
+      certfile:
+        name: Zertifikatsdatei
+        description: Dateiname der vollständigen Zertifikatskette in /ssl.
+      keyfile:
+        name: Schlüsseldatei
+        description: Dateiname des privaten Schlüssels in /ssl.

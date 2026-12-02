@@ -1,0 +1,207 @@
+# Home Assistant App: ddnss.de
+
+This app keeps your [ddnss.de](https://ddnss.de) host names pointed at your Home Assistant installation and can get a
+free Let's Encrypt certificate for them, so you can reach Home Assistant from outside over HTTPS.
+
+ddnss.de is a free dynamic DNS service. The app uses the same update API as routers and scripts and needs only the
+update key of your account.
+
+_Deutsche Anleitung: siehe [unten](#deutsch)._
+
+## Installation
+
+1. In Home Assistant, go to **Settings** > **Apps** > **Install app**, open the menu (three dots) > **Repositories** and
+   add `https://github.com/nova-digital-group/ddnss-home-assistant-apps`.
+2. Find the "ddnss.de" app and click it.
+3. Click **Install**.
+
+## How to use
+
+1. Sign in at [ddnss.de](https://ddnss.de) and create a host, for example `nas-zuhause.ddnss.de`.
+2. Open the Control Center page "Update-Zugangsdaten" (update credentials) and copy the update key. It must be valid
+   for the hosts the app should update.
+3. Enter the update key and the host names in the app configuration and start the app.
+4. Check the app log: it shows one line per update.
+
+## Configuration
+
+```yaml
+update_key: "your update key"
+hosts:
+  - nas-zuhause.ddnss.de
+ipv4: true
+ipv6: false
+interval: 300
+lets_encrypt:
+  accept_terms: true
+  staging: false
+  algo: secp384r1
+  certfile: fullchain.pem
+  keyfile: privkey.pem
+```
+
+To use the certificate in Home Assistant, add this to your `configuration.yaml` and restart Home Assistant:
+
+```yaml
+http:
+  ssl_certificate: /ssl/fullchain.pem
+  ssl_key: /ssl/privkey.pem
+```
+
+Forward a port on your router (for example 443 to port 8123 of Home Assistant) to reach it from outside.
+
+### Option: `update_key`
+
+The update key from the Control Center page "Update-Zugangsdaten". Your website login (e-mail and password) does not
+work here. If the key is valid for selected hosts only, every host name below must be one of them.
+
+### Option: `hosts`
+
+The full host names to update, for example `nas-zuhause.ddnss.de`. Several hosts are sent in one request.
+
+- `all` updates every host the update key covers. Certificates need real names, so add the host names as well if you
+  want a certificate.
+- `*.nas-zuhause.ddnss.de` adds a wildcard name to the certificate (for subdomains such as
+  `grafana.nas-zuhause.ddnss.de`). The IP update then updates `nas-zuhause.ddnss.de`. A wildcard name does not cover
+  `nas-zuhause.ddnss.de` itself; add that name too if the certificate should. Wildcard records themselves are a host
+  setting in the Control Center.
+
+### Option: `ipv4`
+
+`true` (default) sets the A record of the hosts to the public IPv4 address of this Home Assistant installation. The
+app sends the request to `ip4.ddnss.de`, which takes the address the request comes from.
+
+### Option: `ipv6`
+
+`true` sets the AAAA record of the hosts to the IPv6 address this Home Assistant host uses to reach ddnss.de. The app
+sends the request to `ip6.ddnss.de`, which only answers over IPv6. This needs:
+
+- a public IPv6 address on the Home Assistant host (from your router), and
+- IPv6 enabled for the Supervisor's Docker network, so apps can use it (`ha docker options --enable-ipv6=true`, then
+  reboot the host).
+
+The AAAA record then points at the Home Assistant host itself, not at your router. Your router's firewall must allow
+incoming connections to that address. Leave the option off if your hosts should have no AAAA record or if another
+device updates it.
+
+### Option: `interval`
+
+Seconds between two updates; at least and by default 300. ddnss.de answers unchanged addresses with the same
+"Updated" message, so a short interval costs nothing but requests.
+
+### Option group: `lets_encrypt`
+
+#### Option: `lets_encrypt.accept_terms`
+
+Set it to `true` once you have read and accepted the Let's Encrypt
+[Subscriber Agreement](https://letsencrypt.org/repository/). The app then gets one certificate for all host names
+(including wildcard names) and checks it every 12 hours. It is renewed 32 days before it expires. If the app cannot
+reach Let's Encrypt at startup (for example because the network is not up yet), it tries again every hour.
+
+**Important: while a certificate is issued, the app replaces all TXT records of the host names with the challenge
+value and deletes them afterwards.** If you keep TXT records on these hosts (for example SPF for your own mail
+server), set them again afterwards or use a separate host for the certificate.
+
+#### Option: `lets_encrypt.staging`
+
+`true` uses the Let's Encrypt staging environment. Use it to test your setup: its certificates are not trusted by
+browsers, but its limits are much higher. Staging and production certificates are stored separately; switch back to
+`false` for a real certificate.
+
+#### Option: `lets_encrypt.algo`
+
+Algorithm of the private key: `rsa`, `prime256v1` or `secp384r1` (default).
+
+#### Option: `lets_encrypt.certfile` and `lets_encrypt.keyfile`
+
+File names of the full certificate chain (default `fullchain.pem`) and the private key (default `privkey.pem`) in
+`/ssl`. Other apps (for example NGINX or Mosquitto) can use the same files.
+
+## How it works
+
+- Every interval the app sends one request for IPv4 and, if enabled, one for IPv6, each with all host names.
+- Requests are at least 5 seconds apart, below the anti-flooding limit of ddnss.de (more than 6 requests in 20
+  seconds block the address for a short time).
+- If ddnss.de refuses a request (HTTP 503: anti-flooding, daily update limit of the account, or a suspended account) or
+  rejects the update key, the app waits twice the interval before it tries again, and doubles the wait with every
+  further refusal up to an hour, but never less than the interval. Certificates are not touched while requests are
+  refused.
+- For a certificate, each name is validated on its own (DNS-01): the app sets the TXT record with `txtm=1`, waits
+  until all nameservers of ddnss.de serve it, lets Let's Encrypt check it, and deletes the TXT records with `txtm=2`.
+  Like an IP update, these requests also set the address of the host, through the same endpoint as the IP update.
+  With both `ipv4` and `ipv6` off they go to `ip4.ddnss.de` and set the A record to the public IPv4 address.
+- Free accounts keep at most 3 TXT records per host and up to 60 changing updates a day. One certificate run uses two
+  changing updates per name.
+- The update key never appears in the log.
+
+## Troubleshooting
+
+- **"the update key was rejected (badauth)"**: copy the key again from the Control Center.
+- **"only N of the requested hosts were updated"** or **"nohost"**: a host name is misspelled, belongs to another
+  account, or the key is not valid for it.
+- **"HTTP 503"**: too many requests from your network (for example several devices updating the same hosts), the
+  daily limit, or a suspended account. The app backs off on its own.
+- **IPv6: "ip6.ddnss.de could not be reached"**: the Home Assistant host has no IPv6 connectivity, or IPv6 is off for
+  the Supervisor's Docker network.
+- **Certificate fails**: try `staging: true` first. Make sure no other device or script changes the TXT records of
+  the same hosts at the same time.
+
+## Support
+
+Questions and problems: [ddnss.de](https://ddnss.de) or the issue tracker of the
+[repository](https://github.com/nova-digital-group/ddnss-home-assistant-apps/issues).
+
+---
+
+## Deutsch
+
+Diese App hält Ihre ddnss.de-Hostnamen auf die Adresse Ihrer Home-Assistant-Installation aktuell und kann dafür ein
+kostenloses Let's-Encrypt-Zertifikat beziehen. So erreichen Sie Home Assistant von unterwegs über HTTPS.
+
+### Einrichtung
+
+1. Fügen Sie unter **Einstellungen** > **Apps** > **App installieren** > Menü (drei Punkte) > **Repositories** die
+   Adresse `https://github.com/nova-digital-group/ddnss-home-assistant-apps` hinzu und installieren Sie die App
+   „ddnss.de“.
+2. Legen Sie auf [ddnss.de](https://ddnss.de) einen Host an, zum Beispiel `nas-zuhause.ddnss.de`.
+3. Kopieren Sie im Control Center auf der Seite „Update-Zugangsdaten“ den Update-Key. Ihre Anmeldedaten der Website
+   (E-Mail und Passwort) funktionieren hier nicht.
+4. Tragen Sie Update-Key und Hostnamen in der Konfiguration der App ein und starten Sie die App. Das Protokoll zeigt
+   jede Aktualisierung.
+
+### Optionen
+
+- `update_key`: der Update-Key. Gilt er nur für ausgewählte Hosts, müssen alle Hostnamen dazugehören.
+- `hosts`: vollständige Hostnamen. `all` aktualisiert alle Hosts des Keys; für ein Zertifikat sind trotzdem die
+  Namen nötig. `*.nas-zuhause.ddnss.de` nimmt einen Wildcard-Namen in das Zertifikat auf.
+- `ipv4` (Standard `true`): setzt den A-Record auf die öffentliche IPv4-Adresse, über `ip4.ddnss.de`.
+- `ipv6` (Standard `false`): setzt den AAAA-Record auf die IPv6-Adresse des Home-Assistant-Hosts, über
+  `ip6.ddnss.de`. Voraussetzung sind eine öffentliche IPv6-Adresse und aktiviertes IPv6 im Docker-Netz des
+  Supervisors (`ha docker options --enable-ipv6=true`, danach Neustart). Die Firewall Ihres Routers muss Verbindungen
+  zu dieser Adresse zulassen.
+- `interval`: Sekunden zwischen zwei Aktualisierungen, mindestens und standardmäßig 300.
+- `lets_encrypt.accept_terms`: schaltet Zertifikate ein; damit akzeptieren Sie das
+  [Subscriber Agreement](https://letsencrypt.org/repository/) von Let's Encrypt. Die App prüft das Zertifikat alle
+  12 Stunden und erneuert es 32 Tage vor Ablauf. Ist Let's Encrypt beim Start nicht erreichbar, versucht die App es
+  stündlich erneut.
+- `lets_encrypt.staging`: nutzt die Test-Umgebung von Let's Encrypt. Browser vertrauen diesen Zertifikaten nicht.
+- `lets_encrypt.algo`, `certfile`, `keyfile`: Schlüsselalgorithmus und Dateinamen in `/ssl`.
+
+Für Home Assistant tragen Sie in die `configuration.yaml` ein:
+
+```yaml
+http:
+  ssl_certificate: /ssl/fullchain.pem
+  ssl_key: /ssl/privkey.pem
+```
+
+**Wichtig:** Während ein Zertifikat ausgestellt wird, ersetzt die App alle TXT-Records der Hostnamen durch den
+Challenge-Wert und löscht sie anschließend. Wenn Sie auf diesen Hosts eigene TXT-Records pflegen (zum Beispiel SPF),
+nutzen Sie für das Zertifikat besser einen eigenen Host.
+
+### Grenzen
+
+Zwischen zwei Anfragen liegen mindestens 5 Sekunden. Lehnt ddnss.de eine Anfrage ab (HTTP 503: zu viele Anfragen,
+Tageslimit des Kontos oder gesperrtes Konto) oder ist der Update-Key falsch, wartet die App das doppelte Intervall
+und verdoppelt die Wartezeit bei jeder weiteren Ablehnung bis höchstens eine Stunde, mindestens aber ein Intervall.
+Der Update-Key erscheint nie im Protokoll.

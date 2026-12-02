@@ -1,0 +1,45 @@
+---
+configuration:
+  update_key:
+    name: Update key
+    description: >-
+      The update key of your ddnss.de account (Control Center page "Update-Zugangsdaten"). It must be valid for the
+      hosts below.
+  hosts:
+    name: Host names
+    description: >-
+      Full host names, for example nas-zuhause.ddnss.de. "all" updates every host the key covers.
+      Add *.nas-zuhause.ddnss.de to get a wildcard certificate.
+  ipv4:
+    name: Update IPv4 (A record)
+    description: Sets the A record to the public IPv4 address of this Home Assistant installation.
+  ipv6:
+    name: Update IPv6 (AAAA record)
+    description: >-
+      Sets the AAAA record to the IPv6 address this Home Assistant host uses to reach ddnss.de. Needs a public
+      IPv6 address and IPv6 enabled for the Supervisor's Docker network.
+  interval:
+    name: Interval
+    description: Seconds between two updates (at least 300).
+  lets_encrypt:
+    name: Let's Encrypt
+    description: Certificate for the host names above through the DNS-01 challenge.
+    fields:
+      accept_terms:
+        name: Accept the Let's Encrypt terms
+        description: >-
+          Turns certificates on. Accepts the Let's Encrypt Subscriber Agreement. Replaces all TXT records of
+          the host names while a certificate is issued.
+      staging:
+        name: Staging environment
+        description: >-
+          Uses the Let's Encrypt staging environment for tests. Its certificates are not trusted by browsers.
+      algo:
+        name: Key algorithm
+        description: Algorithm of the private key (rsa, prime256v1 or secp384r1).
+      certfile:
+        name: Certificate file
+        description: File name of the full certificate chain in /ssl.
+      keyfile:
+        name: Private key file
+        description: File name of the private key in /ssl.

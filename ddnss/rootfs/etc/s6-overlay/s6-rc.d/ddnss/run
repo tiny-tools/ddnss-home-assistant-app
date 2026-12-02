@@ -1,0 +1,288 @@
+#!/command/with-contenv bashio
+# vim: ft=bash
+# shellcheck shell=bash
+# ==============================================================================
+# ddnss.de app: keeps the A and AAAA records of the configured hosts current and,
+# if enabled, gets and renews a Let's Encrypt certificate through DNS-01.
+# ==============================================================================
+
+# shellcheck source=SCRIPTDIR/../../../../usr/lib/ddnss/common.sh
+source /usr/lib/ddnss/common.sh
+
+# Never wait less than this after a refused request (HTTP 503 or badauth), and
+# never longer than the maximum while backing off (unless the interval is longer).
+readonly MIN_BACKOFF=300
+readonly MAX_BACKOFF=3600
+# How often the certificate is checked; dehydrated renews it 32 days before it
+# expires, so the check itself does not talk to Let's Encrypt in between.
+readonly CERT_CHECK_INTERVAL=43200
+# How often a failed Let's Encrypt account registration is retried (for example
+# when the network was not up yet at boot).
+readonly LE_SETUP_RETRY=3600
+
+# ------------------------------------------------------------------------------
+# Options
+# ------------------------------------------------------------------------------
+UPDATE_KEY=""
+bashio::config.has_value 'update_key' && UPDATE_KEY="$(bashio::config 'update_key')"
+UPDATE_KEY="${UPDATE_KEY//[[:space:]]/}"
+if ! bashio::var.has_value "${UPDATE_KEY}"; then
+    bashio::exit.nok "Please set the option update_key (Control Center page \"Update-Zugangsdaten\")."
+fi
+if [[ ! "${UPDATE_KEY}" =~ ^[A-Za-z0-9]+$ ]]; then
+    bashio::exit.nok "The update key may only contain letters and digits. Please copy it again from the Control Center."
+fi
+
+INTERVAL="$(bashio::config 'interval' 300)"
+if [[ ! "${INTERVAL}" =~ ^[0-9]+$ ]] || ((INTERVAL < 300)); then
+    bashio::log.warning "interval must be at least 300 seconds, using 300"
+    INTERVAL=300
+fi
+
+UPDATE_IPV4=false
+UPDATE_IPV6=false
+bashio::config.true 'ipv4' && UPDATE_IPV4=true
+bashio::config.true 'ipv6' && UPDATE_IPV6=true
+
+# Host names: lower case, without trailing dot, without duplicates.
+#   IP_HOSTS:   what the update requests send ("all" wins over single names;
+#               "*.host" updates "host")
+#   CERT_NAMES: the names of the certificate (no "all"), plain names first
+declare -a CERT_NAMES=()
+declare -A seen_ip=() seen_cert=()
+ip_list=()
+has_all=false
+while IFS= read -r raw; do
+    name="${raw,,}"
+    name="${name//[[:space:]]/}"
+    name="${name%.}"
+    # bashio prints "null" for an empty list entry.
+    [[ -n "${name}" && "${name}" != "null" ]] || continue
+    if [[ "${name}" == "all" ]]; then
+        has_all=true
+        continue
+    fi
+    base="${name#\*.}"
+    if [[ -z "${seen_ip[${base}]+x}" ]]; then
+        seen_ip["${base}"]=1
+        ip_list+=("${base}")
+    fi
+    if [[ -z "${seen_cert[${name}]+x}" ]]; then
+        seen_cert["${name}"]=1
+        CERT_NAMES+=("${name}")
+    fi
+done <<< "$(bashio::config 'hosts')"
+
+if [[ "${has_all}" == true ]]; then
+    IP_HOSTS="all"
+else
+    IP_HOSTS="$(IFS=,; echo "${ip_list[*]}")"
+fi
+if ! bashio::var.has_value "${IP_HOSTS}"; then
+    bashio::exit.nok "Please add at least one host name to the option hosts, for example nas-zuhause.ddnss.de."
+fi
+
+# Plain names first. The certificate directory (the dehydrated alias) is the
+# first name without "*.", so a certificate of wildcard names only gets a valid
+# alias too, and the directory stays the same when the plain name is added.
+CERT_ALIAS=""
+if ((${#CERT_NAMES[@]} > 0)); then
+    mapfile -t CERT_NAMES < <(printf '%s\n' "${CERT_NAMES[@]}" | awk '/^\*\./ { w[++n] = $0; next } { print } END { for (i = 1; i <= n; i++) print w[i] }')
+    CERT_ALIAS="${CERT_NAMES[0]#\*.}"
+fi
+
+LE_ENABLED=false
+bashio::config.true 'lets_encrypt.accept_terms' && LE_ENABLED=true
+LE_STAGING=false
+bashio::config.true 'lets_encrypt.staging' && LE_STAGING=true
+ALGO="$(bashio::config 'lets_encrypt.algo' 'secp384r1')"
+CERTFILE="$(bashio::config 'lets_encrypt.certfile' 'fullchain.pem')"
+KEYFILE="$(bashio::config 'lets_encrypt.keyfile' 'privkey.pem')"
+
+if [[ "${LE_STAGING}" == true ]]; then
+    CERT_DIR=/data/letsencrypt-staging
+    WORK_DIR=/data/workdir-staging
+else
+    CERT_DIR=/data/letsencrypt
+    WORK_DIR=/data/workdir
+fi
+
+# The TXT requests of the certificate go to the endpoint the IP updates use, so
+# the address they set along the way is the one the updater sets anyway.
+if [[ "${UPDATE_IPV4}" == true || "${UPDATE_IPV6}" == false ]]; then
+    TXT_URL="${DDNSS_URL_IPV4}"
+else
+    TXT_URL="${DDNSS_URL_IPV6}"
+fi
+
+export DDNSS_UPDATE_KEY="${UPDATE_KEY}"
+export DDNSS_TXT_URL="${TXT_URL}"
+export DDNSS_CERTFILE="${CERTFILE}"
+export DDNSS_KEYFILE="${KEYFILE}"
+
+# ------------------------------------------------------------------------------
+# IP update
+# ------------------------------------------------------------------------------
+
+# Update one address family. Returns 0 on success, 1 if ddnss.de refused the
+# request in a way that must slow the app down, 2 for other failures.
+update_family() {
+    local label="${1}" url="${2}"
+    if ddnss::request "${url}" "${UPDATE_KEY}" "${IP_HOSTS}"; then
+        bashio::log.info "${label}: ${IP_HOSTS} up to date ($(ddnss::describe))"
+        return 0
+    fi
+    case "${DDNSS_RESULT}" in
+        blocked | badauth)
+            bashio::log.error "${label}: $(ddnss::describe)"
+            return 1
+            ;;
+        connection)
+            if [[ "${label}" == "IPv6" ]]; then
+                bashio::log.warning "IPv6: ip6.ddnss.de could not be reached. Does this Home Assistant host have a public IPv6 address, and is IPv6 enabled for the Supervisor's Docker network?"
+            else
+                bashio::log.warning "${label}: $(ddnss::describe)"
+            fi
+            return 2
+            ;;
+        *)
+            bashio::log.warning "${label}: $(ddnss::describe)"
+            return 2
+            ;;
+    esac
+}
+
+# ------------------------------------------------------------------------------
+# Let's Encrypt
+# ------------------------------------------------------------------------------
+le_setup() {
+    mkdir -p "${CERT_DIR}" "${WORK_DIR}"
+    if [[ -e "${WORK_DIR}/lock" ]]; then
+        rm -f "${WORK_DIR}/lock"
+        bashio::log.warning "Removed a stale dehydrated lock file"
+    fi
+    {
+        echo "# Written by the ddnss.de app on every start."
+        echo "BASEDIR=\"${WORK_DIR}\""
+        echo "CERTDIR=\"${CERT_DIR}\""
+        if [[ "${LE_STAGING}" == true ]]; then
+            echo 'CA="letsencrypt-test"'
+        else
+            echo 'CA="letsencrypt"'
+        fi
+    } > "${WORK_DIR}/config"
+    if [[ ! -d "${WORK_DIR}/accounts" ]] || [[ -z "$(ls -A "${WORK_DIR}/accounts")" ]]; then
+        if [[ "${LE_STAGING}" == true ]]; then
+            bashio::log.info "Registering a Let's Encrypt account (staging)"
+        else
+            bashio::log.info "Registering a Let's Encrypt account"
+        fi
+        dehydrated --register --accept-terms --config "${WORK_DIR}/config" || return 1
+    fi
+}
+
+# Copy the current certificate to /ssl if the files there are missing or older
+# (for example after changing certfile or keyfile).
+le_sync_ssl() {
+    local live="${CERT_DIR}/${CERT_ALIAS}"
+    [[ -f "${live}/fullchain.pem" && -f "${live}/privkey.pem" ]] || return 0
+    if ! cmp -s "${live}/fullchain.pem" "/ssl/${CERTFILE}" || ! cmp -s "${live}/privkey.pem" "/ssl/${KEYFILE}"; then
+        # A failed copy (missing subdirectory, /ssl full or read-only) must not
+        # end the app: bashio runs with errexit, and the IP updates go on.
+        if ! cp -f "${live}/fullchain.pem" "/ssl/${CERTFILE}" || ! cp -f "${live}/privkey.pem" "/ssl/${KEYFILE}"; then
+            bashio::log.error "Could not copy the current certificate to /ssl/${CERTFILE} and /ssl/${KEYFILE}; check certfile, keyfile and the free space in /ssl"
+            return 0
+        fi
+        bashio::log.info "Certificate copied to /ssl/${CERTFILE} and /ssl/${KEYFILE}"
+    fi
+}
+
+le_renew() {
+    local -a domain_args=()
+    local name
+    for name in "${CERT_NAMES[@]}"; do
+        domain_args+=(--domain "${name}")
+    done
+    bashio::log.info "Checking the certificate for ${CERT_NAMES[*]}"
+    # --separate-challenges: ddnss.de keeps one TXT value per host, and a
+    # certificate for host and *.host needs two values at the same name.
+    if ! dehydrated --cron --separate-challenges --algo "${ALGO}" \
+        --hook /usr/lib/ddnss/hook.sh --challenge dns-01 \
+        "${domain_args[@]}" --alias "${CERT_ALIAS}" \
+        --out "${CERT_DIR}" --config "${WORK_DIR}/config"; then
+        bashio::log.error "The certificate could not be issued or renewed; next attempt in $((CERT_CHECK_INTERVAL / 3600)) hours"
+    fi
+    le_sync_ssl
+}
+
+# ------------------------------------------------------------------------------
+# Main loop
+# ------------------------------------------------------------------------------
+bashio::log.info "Starting ddnss.de for ${IP_HOSTS} (IPv4 ${UPDATE_IPV4}, IPv6 ${UPDATE_IPV6}, every ${INTERVAL} s)"
+
+LE_READY=false
+LE_WANTED=false
+last_le_setup=0
+if [[ "${LE_ENABLED}" == true ]]; then
+    if ((${#CERT_NAMES[@]} == 0)); then
+        bashio::log.warning "Let's Encrypt needs host names: \"all\" alone is not enough. Add the host names to the option hosts."
+    else
+        LE_WANTED=true
+    fi
+fi
+
+# Register with Let's Encrypt (once; later calls only rewrite the config).
+# Retried every LE_SETUP_RETRY seconds until it works.
+le_try_setup() {
+    last_le_setup="$(date +%s)"
+    if le_setup; then
+        LE_READY=true
+    else
+        bashio::log.error "Could not register with Let's Encrypt; next attempt in $((LE_SETUP_RETRY / 60)) minutes"
+    fi
+}
+[[ "${LE_WANTED}" == true ]] && le_try_setup
+
+if [[ "${UPDATE_IPV4}" == false && "${UPDATE_IPV6}" == false ]]; then
+    bashio::log.info "IPv4 and IPv6 updates are switched off; only the certificate is managed"
+fi
+
+failures=0
+last_cert_check=0
+while true; do
+    refused=false
+    if [[ "${UPDATE_IPV4}" == true ]]; then
+        rc=0
+        update_family "IPv4" "${DDNSS_URL_IPV4}" || rc=$?
+        ((rc == 1)) && refused=true
+    fi
+    if [[ "${UPDATE_IPV6}" == true && "${refused}" == false ]]; then
+        rc=0
+        update_family "IPv6" "${DDNSS_URL_IPV6}" || rc=$?
+        ((rc == 1)) && refused=true
+    fi
+
+    if [[ "${refused}" == true ]]; then
+        failures=$((failures + 1))
+        wait=$((INTERVAL * (1 << (failures < 4 ? failures : 4))))
+        ((wait < MIN_BACKOFF)) && wait=${MIN_BACKOFF}
+        ((wait > MAX_BACKOFF)) && wait=${MAX_BACKOFF}
+        # The cap must not make a refused request come back sooner than a
+        # normal one (intervals above MAX_BACKOFF / 2).
+        ((wait < INTERVAL)) && wait=${INTERVAL}
+        bashio::log.warning "Waiting ${wait} s before the next request"
+    else
+        failures=0
+        wait=${INTERVAL}
+        now="$(date +%s)"
+        if [[ "${LE_WANTED}" == true && "${LE_READY}" == false ]] && ((now - last_le_setup >= LE_SETUP_RETRY)); then
+            le_try_setup
+        fi
+        if [[ "${LE_READY}" == true ]] && ((now - last_cert_check >= CERT_CHECK_INTERVAL)); then
+            le_renew
+            last_cert_check="$(date +%s)"
+        fi
+    fi
+
+    sleep "${wait}"
+done

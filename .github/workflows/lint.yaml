@@ -1,0 +1,42 @@
+# Adapted from home-assistant/apps-example, plus shellcheck for the service scripts.
+name: Lint
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: Lint app
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code from GitHub
+        uses: actions/checkout@v7.0.1
+
+      - name: Run Home Assistant App Lint
+        uses: frenck/action-addon-linter@v2.21
+        with:
+          path: "./ddnss"
+
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code from GitHub
+        uses: actions/checkout@v7.0.1
+
+      - name: Run shellcheck
+        run: |
+          shellcheck -x \
+            ddnss/rootfs/etc/s6-overlay/s6-rc.d/ddnss/run \
+            ddnss/rootfs/etc/s6-overlay/s6-rc.d/ddnss/finish \
+            ddnss/rootfs/usr/lib/ddnss/common.sh \
+            ddnss/rootfs/usr/lib/ddnss/hook.sh \
+            tests/run-tests.sh
