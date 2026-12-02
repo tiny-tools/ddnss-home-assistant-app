@@ -16,13 +16,35 @@
 # The update key never appears in a log line, an error message or argv.
 # ==============================================================================
 
-# upd.php on ip4.ddnss.de only answers over IPv4 and sets the A record from the
-# sender address; ip6.ddnss.de does the same for IPv6 and the AAAA record.
+# upd.php on ip4.<domain> only answers over IPv4 and sets the A record from the
+# sender address; ip6.<domain> does the same for IPv6 and the AAAA record.
+# The domain is the app option api_domain: ddnss.de, or one of the fixed test
+# domains of the new system before and after migrations. No free text, so the
+# update key can never be sent to another server.
 # DDNSS_URL_IPV4 and DDNSS_URL_IPV6 are undocumented overrides for the local
-# tests (tests/run-tests.sh) and are not app options.
-DDNSS_URL_IPV4="${DDNSS_URL_IPV4:-https://ip4.ddnss.de/upd.php}"
-DDNSS_URL_IPV6="${DDNSS_URL_IPV6:-https://ip6.ddnss.de/upd.php}"
-export DDNSS_URL_IPV4 DDNSS_URL_IPV6
+# tests (tests/run-tests.sh), are not app options and win over api_domain.
+readonly DDNSS_API_DOMAINS="ddnss.de ddnss-production.de ddnss-staging.de"
+DDNSS_URL_IPV4_OVERRIDE="${DDNSS_URL_IPV4:-}"
+DDNSS_URL_IPV6_OVERRIDE="${DDNSS_URL_IPV6:-}"
+
+# Select the API domain and derive the upd.php URLs from it.
+#   $1 = domain (empty means ddnss.de)
+# Returns 1 and changes nothing for a domain outside DDNSS_API_DOMAINS.
+ddnss::use_api_domain() {
+    local domain="${1:-ddnss.de}"
+    case " ${DDNSS_API_DOMAINS} " in
+        *" ${domain} "*) ;;
+        *) return 1 ;;
+    esac
+    DDNSS_API_DOMAIN="${domain}"
+    DDNSS_URL_IPV4="${DDNSS_URL_IPV4_OVERRIDE:-https://ip4.${domain}/upd.php}"
+    DDNSS_URL_IPV6="${DDNSS_URL_IPV6_OVERRIDE:-https://ip6.${domain}/upd.php}"
+    export DDNSS_API_DOMAIN DDNSS_URL_IPV4 DDNSS_URL_IPV6
+}
+
+# The service exports DDNSS_API_DOMAIN for the dehydrated hook; anything else
+# falls back to ddnss.de.
+ddnss::use_api_domain "${DDNSS_API_DOMAIN:-}" || ddnss::use_api_domain ddnss.de
 
 # ddnss.de blocks a client address after more than 6 requests in 20 seconds
 # (per endpoint). Keeping at least 5 seconds between two requests of this app

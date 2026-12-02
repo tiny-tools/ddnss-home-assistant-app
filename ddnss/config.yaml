@@ -3,15 +3,15 @@ name: ddnss.de
 version: "0.1.0"
 slug: ddnss
 description: >-
-  Free dynamic DNS from ddnss.de with Let's Encrypt certificates
-url: https://github.com/nova-digital-group/ddnss-home-assistant-apps/tree/main/ddnss
+  Free DynDNS (dynamic DNS) from ddnss.de with Let's Encrypt certificates
+url: https://github.com/tiny-tools/ddnss-home-assistant-app/tree/main/ddnss
 arch:
   - aarch64
   - amd64
 # bashio reads the options through the Supervisor API (default role).
 hassio_api: true
 init: false
-image: ghcr.io/nova-digital-group/ddnss-home-assistant-app
+image: ghcr.io/tiny-tools/ddnss-home-assistant-app
 startup: services
 map:
   - ssl:rw
@@ -41,3 +41,5 @@ schema:
     algo: list(rsa|prime256v1|secp384r1)
     certfile: str
     keyfile: str
+  # Hidden (no default in options): only for tests before and after migrations.
+  api_domain: list(ddnss.de|ddnss-production.de|ddnss-staging.de)?

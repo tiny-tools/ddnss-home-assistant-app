@@ -94,7 +94,15 @@ start_stub() {
 start_app() {
     # FAKE_LE=1 replaces dehydrated with tests/fake-dehydrated.sh;
     # REGISTER_FAIL=1 makes its account registration fail.
+    # NO_URL_OVERRIDE=1 leaves out DDNSS_URL_IPV4/6, so the URLs come from
+    # api_domain; ip4./ip6.ddnss-production.de then resolve to the container
+    # itself, where nothing listens, so no request leaves it.
     local -a extra=()
+    if [[ -z "${NO_URL_OVERRIDE:-}" ]]; then
+        extra+=(-e DDNSS_URL_IPV4="${API}/v4/upd.php" -e DDNSS_URL_IPV6="${API}/v6/upd.php")
+    else
+        extra+=(--add-host ip4.ddnss-production.de:127.0.0.1 --add-host ip6.ddnss-production.de:127.0.0.1)
+    fi
     docker rm -f "${CONTAINER}" > /dev/null 2>&1 || true
     docker run --rm -v "${WORK}:/w" --entrypoint sh "${IMAGE}" -c 'rm -rf /w/ssl /w/data' > /dev/null
     mkdir -p "${WORK}/ssl" "${WORK}/data"
@@ -103,8 +111,6 @@ start_app() {
     [[ -z "${FAKE_LE:-}" ]] || extra+=(-v "${ROOT}/tests/fake-dehydrated.sh:/usr/bin/dehydrated:ro")
     docker run -d --name "${CONTAINER}" --network "${NETWORK}" "${extra[@]}" \
         -e SUPERVISOR_API="${API}" -e SUPERVISOR_TOKEN=test \
-        -e DDNSS_URL_IPV4="${API}/v4/upd.php" \
-        -e DDNSS_URL_IPV6="${API}/v6/upd.php" \
         -v "${WORK}/ssl:/ssl" -v "${WORK}/data:/data" "${IMAGE}" > /dev/null
 }
 
@@ -143,6 +149,61 @@ check "IPv6 success logged" log_has "IPv6: nas-zuhause.ddnss.de up to date (upda
 check "update key never logged" log_lacks "${KEY}"
 sleep 3
 check "no further request before the interval" py_state 'len(r) == 2'
+
+echo "== api_domain: URLs"
+urls_are() {
+    # urls_are <expected> <domain> [docker args...]: compares the result and the
+    # two URLs common.sh builds for the domain (no network). Domain "-" only
+    # sources common.sh, as the dehydrated hook does.
+    local expected="${1}" domain="${2}" actual
+    shift 2
+    actual="$(docker run --rm --network none "$@" --entrypoint bash "${IMAGE}" -c \
+        'source /usr/lib/ddnss/common.sh; if [[ "$1" == "-" ]]; then echo ok; elif ddnss::use_api_domain "$1"; then echo ok; else echo rejected; fi; echo "${DDNSS_URL_IPV4} ${DDNSS_URL_IPV6}"' \
+        _ "${domain}" | tr '\n' ' ')"
+    [[ "${actual% }" == "${expected}" ]] || { echo "       got: ${actual}"; return 1; }
+}
+check "unset means ddnss.de" urls_are "ok https://ip4.ddnss.de/upd.php https://ip6.ddnss.de/upd.php" ""
+check "ddnss-production.de" urls_are "ok https://ip4.ddnss-production.de/upd.php https://ip6.ddnss-production.de/upd.php" ddnss-production.de
+check "ddnss-staging.de" urls_are "ok https://ip4.ddnss-staging.de/upd.php https://ip6.ddnss-staging.de/upd.php" ddnss-staging.de
+check "other domains rejected" urls_are "rejected https://ip4.ddnss.de/upd.php https://ip6.ddnss.de/upd.php" example.com
+check "hook inherits the domain" urls_are "ok https://ip4.ddnss-staging.de/upd.php https://ip6.ddnss-staging.de/upd.php" - -e DDNSS_API_DOMAIN=ddnss-staging.de
+check "hook without domain uses ddnss.de" urls_are "ok https://ip4.ddnss.de/upd.php https://ip6.ddnss.de/upd.php" -
+check "hook ignores a foreign inherited domain" urls_are "ok https://ip4.ddnss.de/upd.php https://ip6.ddnss.de/upd.php" - -e DDNSS_API_DOMAIN=evil.example
+check "test overrides win over api_domain" urls_are "ok http://stub/v4 http://stub/v6" ddnss-staging.de -e DDNSS_URL_IPV4=http://stub/v4 -e DDNSS_URL_IPV6=http://stub/v6
+
+echo "== api_domain=ddnss-production.de in the app"
+api_domain_options() {
+    # api_domain_options <domain JSON>
+    write_options << EOF
+{"update_key": "${KEY}", "hosts": ["nas-zuhause.ddnss.de"], "ipv4": true, "ipv6": true, "interval": 300,
+ "lets_encrypt": {"accept_terms": false, "staging": true, "algo": "secp384r1",
+                  "certfile": "fullchain.pem", "keyfile": "privkey.pem"},
+ "api_domain": ${1}}
+EOF
+}
+api_domain_options '"ddnss-production.de"'
+start_stub
+NO_URL_OVERRIDE=1 start_app
+check "requests target ip4.ddnss-production.de" wait_for_log "requests go to https://ip4.ddnss-production.de/upd.php and https://ip6.ddnss-production.de/upd.php" 30
+check "IPv4 request attempted there" wait_for_log "IPv4: ddnss.de could not be reached" 30
+check "IPv6 hint names ip6.ddnss-production.de" wait_for_log "IPv6: ip6.ddnss-production.de could not be reached" 30
+check "nothing reached the stub" py_state 'len(r) == 0'
+check "update key never logged" log_lacks "${KEY}"
+api_domain_options '"ddnss-production.de"'
+start_stub
+start_app
+check "stub override still wins" wait_for_requests 2 30
+check "IPv4 success logged" log_has "IPv4: nas-zuhause.ddnss.de up to date"
+api_domain_options '"evil.example"'
+start_stub
+start_app
+check "unknown api_domain is fatal" wait_for_log "api_domain must be one of: ddnss.de ddnss-production.de ddnss-staging.de" 30
+check "no request sent" py_state 'len(r) == 0'
+api_domain_options 'null'
+start_stub
+start_app
+check "api_domain null means ddnss.de" wait_for_requests 1 30
+check "no test domain warning" log_lacks "api_domain is"
 
 echo "== HTTP 503 (anti-flooding, daily limit, suspended)"
 options "\"${KEY}\"" '["nas-zuhause.ddnss.de"]' true true false

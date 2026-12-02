@@ -39,6 +39,13 @@ if [[ ! "${INTERVAL}" =~ ^[0-9]+$ ]] || ((INTERVAL < 300)); then
     INTERVAL=300
 fi
 
+# Hidden option for tests before and after migrations; unset means ddnss.de.
+API_DOMAIN="ddnss.de"
+bashio::config.has_value 'api_domain' && API_DOMAIN="$(bashio::config 'api_domain')"
+if ! ddnss::use_api_domain "${API_DOMAIN}"; then
+    bashio::exit.nok "api_domain must be one of: ${DDNSS_API_DOMAINS}"
+fi
+
 UPDATE_IPV4=false
 UPDATE_IPV6=false
 bashio::config.true 'ipv4' && UPDATE_IPV4=true
@@ -139,7 +146,7 @@ update_family() {
             ;;
         connection)
             if [[ "${label}" == "IPv6" ]]; then
-                bashio::log.warning "IPv6: ip6.ddnss.de could not be reached. Does this Home Assistant host have a public IPv6 address, and is IPv6 enabled for the Supervisor's Docker network?"
+                bashio::log.warning "IPv6: ip6.${DDNSS_API_DOMAIN} could not be reached. Does this Home Assistant host have a public IPv6 address, and is IPv6 enabled for the Supervisor's Docker network?"
             else
                 bashio::log.warning "${label}: $(ddnss::describe)"
             fi
@@ -219,6 +226,9 @@ le_renew() {
 # Main loop
 # ------------------------------------------------------------------------------
 bashio::log.info "Starting ddnss.de for ${IP_HOSTS} (IPv4 ${UPDATE_IPV4}, IPv6 ${UPDATE_IPV6}, every ${INTERVAL} s)"
+if [[ "${DDNSS_API_DOMAIN}" != "ddnss.de" ]]; then
+    bashio::log.warning "api_domain is ${DDNSS_API_DOMAIN} (for tests only): requests go to ${DDNSS_URL_IPV4} and ${DDNSS_URL_IPV6}"
+fi
 
 LE_READY=false
 LE_WANTED=false

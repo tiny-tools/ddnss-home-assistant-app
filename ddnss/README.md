@@ -1,6 +1,6 @@
 # Home Assistant App: ddnss.de
 
-Free dynamic DNS from [ddnss.de](https://ddnss.de) with Let's Encrypt certificates.
+Free DynDNS (dynamic DNS) from [ddnss.de](https://ddnss.de) with Let's Encrypt certificates.
 
 ![Supports aarch64 Architecture][aarch64-shield]
 ![Supports amd64 Architecture][amd64-shield]

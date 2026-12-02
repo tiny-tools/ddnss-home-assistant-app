@@ -43,3 +43,8 @@ configuration:
       keyfile:
         name: Private key file
         description: File name of the private key in /ssl.
+  api_domain:
+    name: API domain
+    description: >-
+      For testing before and after migrations; leave at ddnss.de. ddnss-production.de and ddnss-staging.de are
+      test domains of the new ddnss.de system.

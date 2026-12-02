@@ -1,11 +1,11 @@
 # ddnss.de apps for Home Assistant
 
-Home Assistant app repository of [ddnss.de](https://ddnss.de), the free dynamic DNS service.
+Home Assistant app repository of [ddnss.de](https://ddnss.de), the free DynDNS (dynamic DNS) service.
 
-[![Add this repository to your Home Assistant instance.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnova-digital-group%2Fddnss-home-assistant-apps)
+[![Add this repository to your Home Assistant instance.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Ftiny-tools%2Fddnss-home-assistant-app)
 
 Or add it by hand: **Settings** > **Apps** > **Install app** > menu (three dots) > **Repositories**, then
-`https://github.com/nova-digital-group/ddnss-home-assistant-apps`.
+`https://github.com/tiny-tools/ddnss-home-assistant-app`.
 
 ## Apps
 

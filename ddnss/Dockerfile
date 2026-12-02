@@ -24,4 +24,4 @@ LABEL \
     io.hass.type="app" \
     org.opencontainers.image.title="Home Assistant App: ddnss.de" \
     org.opencontainers.image.description="Free dynamic DNS from ddnss.de with Let's Encrypt certificates" \
-    org.opencontainers.image.source="https://github.com/nova-digital-group/ddnss-home-assistant-apps"
+    org.opencontainers.image.source="https://github.com/tiny-tools/ddnss-home-assistant-app"

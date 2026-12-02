@@ -43,3 +43,8 @@ configuration:
       keyfile:
         name: Schlüsseldatei
         description: Dateiname des privaten Schlüssels in /ssl.
+  api_domain:
+    name: API-Domain
+    description: >-
+      Zum Testen vor und nach Migrationen; belassen Sie den Wert bei ddnss.de. ddnss-production.de und
+      ddnss-staging.de sind Testdomains des neuen ddnss.de-Systems.

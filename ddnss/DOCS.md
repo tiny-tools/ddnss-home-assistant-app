@@ -3,7 +3,7 @@
 This app keeps your [ddnss.de](https://ddnss.de) host names pointed at your Home Assistant installation and can get a
 free Let's Encrypt certificate for them, so you can reach Home Assistant from outside over HTTPS.
 
-ddnss.de is a free dynamic DNS service. The app uses the same update API as routers and scripts and needs only the
+ddnss.de is a free DynDNS (dynamic DNS) service. The app uses the same update API as routers and scripts and needs only the
 update key of your account.
 
 _Deutsche Anleitung: siehe [unten](#deutsch)._
@@ -11,7 +11,7 @@ _Deutsche Anleitung: siehe [unten](#deutsch)._
 ## Installation
 
 1. In Home Assistant, go to **Settings** > **Apps** > **Install app**, open the menu (three dots) > **Repositories** and
-   add `https://github.com/nova-digital-group/ddnss-home-assistant-apps`.
+   add `https://github.com/tiny-tools/ddnss-home-assistant-app`.
 2. Find the "ddnss.de" app and click it.
 3. Click **Install**.
 
@@ -117,6 +117,12 @@ Algorithm of the private key: `rsa`, `prime256v1` or `secp384r1` (default).
 File names of the full certificate chain (default `fullchain.pem`) and the private key (default `privkey.pem`) in
 `/ssl`. Other apps (for example NGINX or Mosquitto) can use the same files.
 
+### Option: `api_domain` (hidden)
+
+For testing before and after migrations; leave at `ddnss.de`. Shown under "Show unused optional configuration
+options". Allowed values: `ddnss.de` (default), `ddnss-production.de` and `ddnss-staging.de`. The app then sends its
+requests to `ip4.<domain>` and `ip6.<domain>`; the update key must exist in that system.
+
 ## How it works
 
 - Every interval the app sends one request for IPv4 and, if enabled, one for IPv6, each with all host names.
@@ -149,7 +155,7 @@ File names of the full certificate chain (default `fullchain.pem`) and the priva
 ## Support
 
 Questions and problems: [ddnss.de](https://ddnss.de) or the issue tracker of the
-[repository](https://github.com/nova-digital-group/ddnss-home-assistant-apps/issues).
+[repository](https://github.com/tiny-tools/ddnss-home-assistant-app/issues).
 
 ---
 
@@ -161,7 +167,7 @@ kostenloses Let's-Encrypt-Zertifikat beziehen. So erreichen Sie Home Assistant v
 ### Einrichtung
 
 1. Fügen Sie unter **Einstellungen** > **Apps** > **App installieren** > Menü (drei Punkte) > **Repositories** die
-   Adresse `https://github.com/nova-digital-group/ddnss-home-assistant-apps` hinzu und installieren Sie die App
+   Adresse `https://github.com/tiny-tools/ddnss-home-assistant-app` hinzu und installieren Sie die App
    „ddnss.de“.
 2. Legen Sie auf [ddnss.de](https://ddnss.de) einen Host an, zum Beispiel `nas-zuhause.ddnss.de`.
 3. Kopieren Sie im Control Center auf der Seite „Update-Zugangsdaten“ den Update-Key. Ihre Anmeldedaten der Website
@@ -186,6 +192,10 @@ kostenloses Let's-Encrypt-Zertifikat beziehen. So erreichen Sie Home Assistant v
   stündlich erneut.
 - `lets_encrypt.staging`: nutzt die Test-Umgebung von Let's Encrypt. Browser vertrauen diesen Zertifikaten nicht.
 - `lets_encrypt.algo`, `certfile`, `keyfile`: Schlüsselalgorithmus und Dateinamen in `/ssl`.
+- `api_domain` (ausgeblendet, unter „Nicht verwendete optionale Konfigurationsoptionen anzeigen“): zum Testen vor
+  und nach Migrationen; belassen Sie den Wert bei `ddnss.de`. Erlaubt sind `ddnss.de` (Standard),
+  `ddnss-production.de` und `ddnss-staging.de`. Die App sendet ihre Anfragen dann an `ip4.<Domain>` und
+  `ip6.<Domain>`.
 
 Für Home Assistant tragen Sie in die `configuration.yaml` ein:
 

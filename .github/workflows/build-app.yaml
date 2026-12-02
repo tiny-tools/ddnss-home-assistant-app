@@ -14,7 +14,7 @@ on:
 jobs:
   prepare:
     name: Prepare
-    if: github.repository == 'nova-digital-group/ddnss-home-assistant-apps'
+    if: github.repository == 'tiny-tools/ddnss-home-assistant-app'
     runs-on: ubuntu-latest
     outputs:
       architectures: ${{ steps.info.outputs.architectures }}
