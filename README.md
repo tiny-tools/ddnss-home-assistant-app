@@ -29,3 +29,7 @@ GitHub repository.
 
 Release: raise `version` in `ddnss/config.yaml`, add a `CHANGELOG.md` entry, push to `main`, and check that the image
 tag exists and the GHCR package is public before announcing it. Never push a different image under an existing tag.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
