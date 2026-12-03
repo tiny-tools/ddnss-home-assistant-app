@@ -202,39 +202,72 @@ check "hook without domain uses ddnss.de" urls_are "ok https://ip4.ddnss.de/upd.
 check "hook ignores a foreign inherited domain" urls_are "ok https://ip4.ddnss.de/upd.php https://ip6.ddnss.de/upd.php" - -e DDNSS_API_DOMAIN=evil.example
 check "test overrides win over api_domain" urls_are "ok http://stub/v4 http://stub/v6" ddnss-staging.de -e DDNSS_URL_IPV4=http://stub/v4 -e DDNSS_URL_IPV6=http://stub/v6
 
-echo "== api_domain=ddnss-production.de in the app"
+host_domain_is() {
+    # host_domain_is <expected> <host name>: ddnss::api_domain_of_host (no network).
+    local actual
+    actual="$(docker run --rm --network none --entrypoint bash "${IMAGE}" -c \
+        'source /usr/lib/ddnss/common.sh; ddnss::api_domain_of_host "$1"' _ "${2}")"
+    [[ "${actual}" == "${1}" ]] || { echo "       got: ${actual}"; return 1; }
+}
+check "host in ddnss.de" host_domain_is ddnss.de nas.ddnss.de
+check "host in dyn.ddnss.de" host_domain_is ddnss.de nas.dyn.ddnss.de
+check "host in another legacy zone" host_domain_is ddnss.de nas.home-webserver.de
+check "host in ddnss-staging.de" host_domain_is ddnss-staging.de nas.ddnss-staging.de
+check "host one level deeper" host_domain_is ddnss-staging.de nas.dyn.ddnss-staging.de
+check "wildcard two levels deeper" host_domain_is ddnss-production.de '*.nas.dyn.ddnss-production.de'
+check "trailing dot" host_domain_is ddnss-staging.de nas.ddnss-staging.de.
+check "only at a label boundary" host_domain_is ddnss.de nas.myddnss-staging.de
+check "test domain inside a foreign name" host_domain_is ddnss.de nas.ddnss-staging.de.example.com
+
+echo "== api_domain in the app"
 api_domain_options() {
-    # api_domain_options <domain JSON>
+    # api_domain_options <domain JSON> [hosts JSON]
     write_options << EOF
-{"update_key": "${KEY}", "hosts": ["nas-zuhause.ddnss.de"], "ipv4": true, "ipv6": true, "interval": 300,
+{"update_key": "${KEY}", "hosts": ${2:-[\"nas-zuhause.ddnss.de\"]}, "ipv4": true, "ipv6": true, "interval": 300,
  "lets_encrypt": {"accept_terms": false, "staging": true, "algo": "secp384r1",
                   "certfile": "fullchain.pem", "keyfile": "privkey.pem"},
  "api_domain": ${1}}
 EOF
 }
-api_domain_options '"ddnss-production.de"'
+api_domain_options '"host"' '["nas.dyn.ddnss-production.de", "*.nas.dyn.ddnss-production.de"]'
 start_stub
 NO_URL_OVERRIDE=1 start_app
-check "requests target ip4.ddnss-production.de" wait_for_log "requests go to https://ip4.ddnss-production.de/upd.php and https://ip6.ddnss-production.de/upd.php" 30
+check "host: requests target ip4.ddnss-production.de" wait_for_log "requests go to https://ip4.ddnss-production.de/upd.php and https://ip6.ddnss-production.de/upd.php" 30
 check "IPv4 request attempted there" wait_for_log "IPv4: ddnss.de could not be reached" 30
 check "IPv6 hint names ip6.ddnss-production.de" wait_for_log "IPv6: ip6.ddnss-production.de could not be reached" 30
 check "nothing reached the stub" py_state 'len(r) == 0'
 check "update key never logged" log_lacks "${KEY}"
-api_domain_options '"ddnss-production.de"'
+api_domain_options '"host"' '["nas.ddnss-staging.de"]'
 start_stub
 start_app
 check "stub override still wins" wait_for_requests 2 30
-check "IPv4 success logged" log_has "IPv4: nas-zuhause.ddnss.de up to date"
-api_domain_options '"evil.example"'
+check "request carries the host" py_state 'r[0]["params"]["host"] == "nas.ddnss-staging.de"'
+check "test domain named in the log" log_has "API domain ddnss-staging.de"
+api_domain_options '"host"' '["nas.dyn.ddnss.de", "all"]'
 start_stub
 start_app
-check "unknown api_domain is fatal" wait_for_log "api_domain must be one of: ddnss.de ddnss-production.de ddnss-staging.de" 30
+check "host with legacy zone and all: ddnss.de" wait_for_requests 1 30
+check "no test domain warning" log_lacks "API domain"
+api_domain_options '"host"' '["nas.ddnss.de", "nas.ddnss-staging.de"]'
+start_stub
+start_app
+check "mixed domains are fatal" wait_for_log "all host names must belong to the same domain" 30
+check "no request sent" py_state 'len(r) == 0'
+api_domain_options '"ddnss.de"' '["nas.ddnss-staging.de"]'
+start_stub
+start_app
+check "ddnss.de ignores the host domain" wait_for_requests 1 30
+check "no test domain warning" log_lacks "API domain"
+api_domain_options '"ddnss-production.de"'
+start_stub
+start_app
+check "old value is fatal" wait_for_log "api_domain must be ddnss.de or host" 30
 check "no request sent" py_state 'len(r) == 0'
 api_domain_options 'null'
 start_stub
 start_app
 check "api_domain null means ddnss.de" wait_for_requests 1 30
-check "no test domain warning" log_lacks "api_domain is"
+check "no test domain warning" log_lacks "API domain"
 
 echo "== HTTP 503 (anti-flooding, daily limit, suspended)"
 options "\"${KEY}\"" '["nas-zuhause.ddnss.de"]' true true false

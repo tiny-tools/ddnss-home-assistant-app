@@ -39,13 +39,6 @@ if [[ ! "${INTERVAL}" =~ ^[0-9]+$ ]] || ((INTERVAL < 300)); then
     INTERVAL=300
 fi
 
-# Hidden option for tests before and after migrations; unset means ddnss.de.
-API_DOMAIN="ddnss.de"
-bashio::config.has_value 'api_domain' && API_DOMAIN="$(bashio::config 'api_domain')"
-if ! ddnss::use_api_domain "${API_DOMAIN}"; then
-    bashio::exit.nok "api_domain must be one of: ${DDNSS_API_DOMAINS}"
-fi
-
 UPDATE_IPV4=false
 UPDATE_IPV6=false
 bashio::config.true 'ipv4' && UPDATE_IPV4=true
@@ -88,6 +81,33 @@ fi
 if ! bashio::var.has_value "${IP_HOSTS}"; then
     bashio::exit.nok "Please add at least one host name to the option hosts, for example nas-zuhause.ddnss.de."
 fi
+
+# Hidden option api_domain: "ddnss.de" (also when unset) or "host", which takes
+# the API domain from the host names, so hosts in the test domains of the new
+# system (also deeper ones like dyn.ddnss-staging.de) are updated there.
+API_DOMAIN_MODE="ddnss.de"
+bashio::config.has_value 'api_domain' && API_DOMAIN_MODE="$(bashio::config 'api_domain')"
+case "${API_DOMAIN_MODE}" in
+    ddnss.de)
+        API_DOMAIN="ddnss.de"
+        ;;
+    host)
+        declare -A host_domains=()
+        for name in "${ip_list[@]}"; do
+            host_domains["$(ddnss::api_domain_of_host "${name}")"]=1
+        done
+        if ((${#host_domains[@]} > 1)); then
+            bashio::exit.nok "With api_domain host, all host names must belong to the same domain; found: ${!host_domains[*]}"
+        fi
+        # "all" alone names no host: ddnss.de.
+        API_DOMAIN="ddnss.de"
+        ((${#host_domains[@]} == 0)) || API_DOMAIN="${!host_domains[*]}"
+        ;;
+    *)
+        bashio::exit.nok "api_domain must be ddnss.de or host"
+        ;;
+esac
+ddnss::use_api_domain "${API_DOMAIN}"
 
 # Plain names first. The certificate directory (the dehydrated alias) is the
 # first name without "*.", so a certificate of wildcard names only gets a valid
@@ -239,7 +259,7 @@ le_renew() {
 # ------------------------------------------------------------------------------
 bashio::log.info "Starting ddnss.de for ${IP_HOSTS} (IPv4 ${UPDATE_IPV4}, IPv6 ${UPDATE_IPV6}, every ${INTERVAL} s)"
 if [[ "${DDNSS_API_DOMAIN}" != "ddnss.de" ]]; then
-    bashio::log.warning "api_domain is ${DDNSS_API_DOMAIN} (for tests only): requests go to ${DDNSS_URL_IPV4} and ${DDNSS_URL_IPV6}"
+    bashio::log.warning "API domain ${DDNSS_API_DOMAIN} (test domain of the new ddnss.de system, from the host names): requests go to ${DDNSS_URL_IPV4} and ${DDNSS_URL_IPV6}"
 fi
 
 LE_READY=false

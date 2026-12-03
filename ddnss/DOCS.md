@@ -133,8 +133,16 @@ File names of the full certificate chain (default `fullchain.pem`) and the priva
 ### Option: `api_domain` (hidden)
 
 For testing before and after migrations; leave at `ddnss.de`. Shown under "Show unused optional configuration
-options". Allowed values: `ddnss.de` (default), `ddnss-production.de` and `ddnss-staging.de`. The app then sends its
-requests to `ip4.<domain>` and `ip6.<domain>`; the update key must exist in that system.
+options". Allowed values:
+
+- `ddnss.de` (default): requests go to `ip4.ddnss.de` and `ip6.ddnss.de`, whatever the host names are.
+- `host`: the app takes the domain from the host names. Hosts in the test domains `ddnss-production.de` and
+  `ddnss-staging.de` of the new ddnss.de system, at any depth (for example `nas.dyn.ddnss-staging.de`), are updated
+  through `ip4.<test domain>` and `ip6.<test domain>`; hosts in every other zone (`ddnss.de`, `dyn.ddnss.de`,
+  `ddnss.ch`, `home-webserver.de` and so on) through ddnss.de. All host names must then belong to the same domain,
+  otherwise the app stops with an error. The update key must exist in that system.
+
+No other server can be chosen, so the update key only ever goes to ddnss.de or one of its test domains.
 
 ## How it works
 

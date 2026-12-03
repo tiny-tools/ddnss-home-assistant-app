@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- Hidden option `api_domain` now has two values: `ddnss.de` (default) and `host`, which takes the domain from the host
+  names, also several levels deep (`nas.dyn.ddnss-staging.de` goes to `ddnss-staging.de`). The old values
+  `ddnss-production.de` and `ddnss-staging.de` are gone and are not converted: an installation that set one of them
+  does not start after the update until the option is changed to `host` by hand (app configuration, "Show unused
+  optional configuration options").
+
 ## 0.2.0
 
 - IPv6: the AAAA record gets the public IPv6 address of the Home Assistant host from the Supervisor, sent as `ip6=`

@@ -44,7 +44,8 @@ configuration:
         name: Schlüsseldatei
         description: Dateiname des privaten Schlüssels in /ssl.
   api_domain:
-    name: API-Domain
+    name: API-Server
     description: >-
-      Zum Testen vor und nach Migrationen; belassen Sie den Wert bei ddnss.de. ddnss-production.de und
-      ddnss-staging.de sind Testdomains des neuen ddnss.de-Systems.
+      Belassen Sie den Wert bei ddnss.de. "host" verwendet die Domain Ihrer Hostnamen, auch mehrstufig wie
+      dyn.ddnss-staging.de; das ist nur für Hosts in den Testdomains ddnss-production.de und ddnss-staging.de des
+      neuen ddnss.de-Systems nötig, alle anderen Hosts laufen weiter über ddnss.de.

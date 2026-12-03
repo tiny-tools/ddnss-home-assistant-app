@@ -1,6 +1,6 @@
 # https://contributors.home-assistant.io/apps/reference/configuration/
 name: ddnss.de
-version: "0.2.0"
+version: "0.3.0"
 slug: ddnss
 description: >-
   Free DynDNS (dynamic DNS) from ddnss.de with Let's Encrypt certificates
@@ -41,5 +41,6 @@ schema:
     algo: list(rsa|prime256v1|secp384r1)
     certfile: str
     keyfile: str
-  # Hidden (no default in options): only for tests before and after migrations.
-  api_domain: list(ddnss.de|ddnss-production.de|ddnss-staging.de)?
+  # Hidden (no default in options): ddnss.de (also when unset) or host, which takes the API domain from the host
+  # names (test domains of the new system).
+  api_domain: list(ddnss.de|host)?

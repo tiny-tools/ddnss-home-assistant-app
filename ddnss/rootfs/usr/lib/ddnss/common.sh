@@ -18,12 +18,29 @@
 
 # upd.php on ip4.<domain> only answers over IPv4 and sets the A record from the
 # sender address; ip6.<domain> does the same for IPv6 and the AAAA record.
-# The domain is the app option api_domain: ddnss.de, or one of the fixed test
-# domains of the new system before and after migrations. No free text, so the
-# update key can never be sent to another server.
+# The domain is ddnss.de, or with the app option api_domain "host" the domain
+# of the host names (ddnss::api_domain_of_host). Only the fixed domains below
+# are possible, so the update key can never be sent to another server.
 # DDNSS_URL_IPV4 and DDNSS_URL_IPV6 are undocumented overrides for the local
 # tests (tests/run-tests.sh), are not app options and win over api_domain.
 readonly DDNSS_API_DOMAINS="ddnss.de ddnss-production.de ddnss-staging.de"
+
+# API domain of a host name: the test domain of the new system it lies under,
+# at any depth (x.ddnss-staging.de, x.dyn.ddnss-staging.de); every other zone
+# (ddnss.de, dyn.ddnss.de, ddnss.ch, home-webserver.de, …) is served by the
+# API of ddnss.de.
+#   $1 = host name (lower case, "*." and a trailing dot allowed)
+ddnss::api_domain_of_host() {
+    local host="${1#\*.}" domain
+    host="${host%.}"
+    for domain in ${DDNSS_API_DOMAINS}; do
+        [[ "${domain}" != "ddnss.de" && "${host}" == *".${domain}" ]] && {
+            echo "${domain}"
+            return 0
+        }
+    done
+    echo "ddnss.de"
+}
 DDNSS_URL_IPV4_OVERRIDE="${DDNSS_URL_IPV4:-}"
 DDNSS_URL_IPV6_OVERRIDE="${DDNSS_URL_IPV6:-}"
 

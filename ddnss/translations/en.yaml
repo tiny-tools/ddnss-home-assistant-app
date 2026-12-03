@@ -44,7 +44,8 @@ configuration:
         name: Private key file
         description: File name of the private key in /ssl.
   api_domain:
-    name: API domain
+    name: API server
     description: >-
-      For testing before and after migrations; leave at ddnss.de. ddnss-production.de and ddnss-staging.de are
-      test domains of the new ddnss.de system.
+      Leave at ddnss.de. "host" uses the domain of your host names, also several levels deep like
+      dyn.ddnss-staging.de; this is only needed for hosts in the test domains ddnss-production.de and
+      ddnss-staging.de of the new ddnss.de system, all other hosts keep going through ddnss.de.
