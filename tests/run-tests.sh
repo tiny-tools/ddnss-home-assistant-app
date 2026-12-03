@@ -114,8 +114,14 @@ start_app() {
         -v "${WORK}/ssl:/ssl" -v "${WORK}/data:/data" "${IMAGE}" > /dev/null
 }
 
+network() {
+    # network <interfaces JSON>: what the stub answers for /network/info.
+    echo "{\"interfaces\": ${1}}" > "${WORK}/network.json"
+}
+
 options() {
     # options <update key> <hosts JSON> <ipv4> <ipv6> <accept_terms> [interval] [certfile]
+    network '[]'
     write_options << EOF
 {"update_key": ${1}, "hosts": ${2}, "ipv4": ${3}, "ipv6": ${4}, "interval": ${6:-300},
  "lets_encrypt": {"accept_terms": ${5}, "staging": true, "algo": "secp384r1",
@@ -149,6 +155,31 @@ check "IPv6 success logged" log_has "IPv6: nas-zuhause.ddnss.de up to date (upda
 check "update key never logged" log_lacks "${KEY}"
 sleep 3
 check "no further request before the interval" py_state 'len(r) == 2'
+
+echo "== IPv6 address of the host from the Supervisor"
+options "\"${KEY}\"" '["nas-zuhause.ddnss.de"]' true true false
+network '[{"interface": "wlan0", "primary": false, "connected": true, "enabled": true,
+           "ipv6": {"address": ["2001:db8:1::5/64"]}},
+          {"interface": "end0", "primary": true, "connected": true, "enabled": true,
+           "ipv6": {"address": ["fe80::1/64", "fd00::2/64", "2001:DB8:2::10/64"]}}]'
+start_stub
+start_app
+check "two requests within 30 s" wait_for_requests 2 30
+check "both go over IPv4" py_state 'all(x["family"] == "v4" for x in r)'
+check "IPv4 request without ip6" py_state 'set(r[0]["params"]) == {"key", "host"}'
+check "IPv6 request sends the primary global address" py_state 'r[1]["params"].get("ip6") == "2001:db8:2::10" and set(r[1]["params"]) == {"key", "host", "ip6"}'
+check "address logged" log_has "IPv6: this Home Assistant host has the address 2001:db8:2::10"
+check "IPv6 success logged" log_has "IPv6: nas-zuhause.ddnss.de up to date (updated 1 host(s))"
+
+echo "== IPv6 only, no global address: falls back to ip6."
+options "\"${KEY}\"" '["nas-zuhause.ddnss.de"]' false true false
+network '[{"interface": "end0", "primary": true, "connected": true, "enabled": true,
+           "ipv6": {"address": ["fe80::1/64", "fd00::2/64"]}}]'
+start_stub
+start_app
+check "one request within 30 s" wait_for_requests 1 30
+check "goes to the IPv6 endpoint without ip6" py_state 'r[0]["family"] == "v6" and set(r[0]["params"]) == {"key", "host"}'
+check "fallback logged" log_has "the Supervisor reports no global IPv6 address"
 
 echo "== api_domain: URLs"
 urls_are() {
@@ -312,6 +343,14 @@ hook() {
         -v "${WORK}/hookstate:/hookstate" -v "${WORK}/ssl:/ssl" -v "${WORK}/certs:/certs:ro" \
         "${IMAGE}" "$@" 2>&1
 }
+hook_ip6() {
+    docker run --rm --network "${NETWORK}" --entrypoint /usr/lib/ddnss/hook.sh \
+        -e DDNSS_TXT_URL="${API}/v4/upd.php" -e DDNSS_TXT_IP6=2001:db8:2::10 \
+        -e DDNSS_UPDATE_KEY="${KEY}" -e DDNSS_CERTFILE=fullchain.pem -e DDNSS_KEYFILE=privkey.pem \
+        -e DDNSS_NAMESERVERS=none -e DDNSS_PROPAGATION_TIMEOUT=6 \
+        -e DDNSS_MIN_GAP=5 -e DDNSS_STATE_FILE=/hookstate/last \
+        -v "${WORK}/hookstate:/hookstate" "${IMAGE}" "$@" 2>&1
+}
 mkdir -p "${WORK}/hookstate" "${WORK}/certs" "${WORK}/ssl"
 out="$(hook deploy_challenge nas-zuhause.ddnss.de unused token-one)"
 check "deploy_challenge sets the TXT record" py_state 's["txt"].get("nas-zuhause.ddnss.de") == ["token-one"] and r[-1]["params"]["txtm"] == "1" and r[-1]["params"]["txt"] == "token-one"'
@@ -322,6 +361,11 @@ check "clean_challenge deletes the TXT records" py_state 's["txt"].get("nas-zuha
 check "hook requests at least 5 s apart" py_state 'all(b["t"] - a["t"] >= 5 for a, b in zip(r, r[1:]))'
 check "TXT requests go to the IPv4 endpoint" py_state 'all(x["family"] == "v4" for x in r)'
 check "hook output has no key" bash -c "! grep -qF '${KEY}' <<< '${out}'"
+out="$(hook_ip6 deploy_challenge nas-zuhause.ddnss.de unused token-ip6)"
+check "IPv6-only TXT request carries ip6" py_state 'r[-1]["params"].get("ip6") == "2001:db8:2::10" and r[-1]["params"]["txtm"] == "1" and r[-1]["family"] == "v4"'
+out="$(hook_ip6 clean_challenge nas-zuhause.ddnss.de unused token-ip6)"
+check "IPv6-only TXT delete carries ip6" py_state 'r[-1]["params"].get("ip6") == "2001:db8:2::10" and r[-1]["params"]["txtm"] == "2"'
+check "other TXT requests without ip6" py_state 'all("ip6" not in x["params"] for x in r[:-2])'
 out="$(NAMESERVERS="${STUB}" hook deploy_challenge nas-zuhause.ddnss.de unused token-three)"
 check "propagation timeout is a warning, not a failure" grep -qF "not yet visible on ${STUB} after 6 s" <<< "${out}"
 mode badauth

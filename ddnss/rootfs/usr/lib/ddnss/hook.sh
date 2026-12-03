@@ -6,6 +6,8 @@
 # The service exports what the hook needs:
 #   DDNSS_UPDATE_KEY   update key of the account
 #   DDNSS_TXT_URL      upd.php endpoint for the TXT requests (ip4. or ip6.)
+#   DDNSS_TXT_IP6      optional IPv6 address sent as ip6= with the TXT requests
+#                      (IPv6 only: sets the AAAA record instead of the A record)
 #   DDNSS_CERTFILE     file name in /ssl for the full chain
 #   DDNSS_KEYFILE      file name in /ssl for the private key
 #
@@ -26,6 +28,10 @@ source /usr/lib/ddnss/common.sh
 SSL_DIR="${DDNSS_SSL_DIR:-/ssl}"
 # How long to wait until every authoritative nameserver serves the value.
 PROPAGATION_TIMEOUT="${DDNSS_PROPAGATION_TIMEOUT:-180}"
+ip6_param=()
+if [[ "${DDNSS_TXT_IP6:-}" =~ ^[0-9a-f:]+$ ]]; then
+    ip6_param=("ip6=${DDNSS_TXT_IP6}")
+fi
 
 # The ddnss.de host that carries the challenge of a certificate name.
 challenge_host() {
@@ -84,7 +90,7 @@ deploy_challenge() {
     local name="${1}" token_value="${3}" host
     host="$(challenge_host "${name}")"
     ddnss::log info "Setting the DNS-01 challenge for ${name} on ${host}"
-    if ! ddnss::request "${DDNSS_TXT_URL}" "${DDNSS_UPDATE_KEY}" "${host}" "txtm=1" "txt=${token_value}"; then
+    if ! ddnss::request "${DDNSS_TXT_URL}" "${DDNSS_UPDATE_KEY}" "${host}" "txtm=1" "txt=${token_value}" "${ip6_param[@]}"; then
         ddnss::log error "Could not set the TXT record of ${host}: $(ddnss::describe)"
         return 1
     fi
@@ -95,7 +101,7 @@ clean_challenge() {
     local name="${1}" host
     host="$(challenge_host "${name}")"
     ddnss::log info "Removing the TXT records of ${host}"
-    if ! ddnss::request "${DDNSS_TXT_URL}" "${DDNSS_UPDATE_KEY}" "${host}" "txtm=2"; then
+    if ! ddnss::request "${DDNSS_TXT_URL}" "${DDNSS_UPDATE_KEY}" "${host}" "txtm=2" "${ip6_param[@]}"; then
         # Not fatal: the next certificate run replaces the value again.
         ddnss::log warning "Could not remove the TXT records of ${host}: $(ddnss::describe)"
     fi

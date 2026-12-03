@@ -5,6 +5,8 @@ Serves:
   packages/update-api/src/legacy-format.ts), including the anti-flooding block (more than 6 requests in 20 s per
   endpoint answer HTTP 503) and the TXT semantics of txtm=1 / txtm=2.
 - GET /addons/self/options/config: the Supervisor answer bashio::config reads, built from the options file.
+- GET /network/info: the Supervisor network info, from network.json next to the options file (no interfaces if
+  that file is missing).
 - POST /_mode?mode=good|flood|badauth|error500: forces an answer for all later update requests.
 - GET /_state: requests seen so far and the TXT records per host, as JSON.
 
@@ -85,6 +87,10 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/addons/self/options/config":
             options = json.loads(self.state.options_path.read_text())
             self.send(200, [("Content-Type", "application/json")], json.dumps({"result": "ok", "data": options}))
+        elif url.path == "/network/info":
+            network_path = self.state.options_path.with_name("network.json")
+            network = json.loads(network_path.read_text()) if network_path.exists() else {"interfaces": []}
+            self.send(200, [("Content-Type", "application/json")], json.dumps({"result": "ok", "data": network}))
         elif url.path == "/_state":
             body = json.dumps({"requests": self.state.requests, "txt": self.state.txt})
             self.send(200, [("Content-Type", "application/json")], body)

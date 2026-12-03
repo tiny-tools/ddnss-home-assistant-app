@@ -114,16 +114,7 @@ else
     WORK_DIR=/data/workdir
 fi
 
-# The TXT requests of the certificate go to the endpoint the IP updates use, so
-# the address they set along the way is the one the updater sets anyway.
-if [[ "${UPDATE_IPV4}" == true || "${UPDATE_IPV6}" == false ]]; then
-    TXT_URL="${DDNSS_URL_IPV4}"
-else
-    TXT_URL="${DDNSS_URL_IPV6}"
-fi
-
 export DDNSS_UPDATE_KEY="${UPDATE_KEY}"
-export DDNSS_TXT_URL="${TXT_URL}"
 export DDNSS_CERTFILE="${CERTFILE}"
 export DDNSS_KEYFILE="${KEYFILE}"
 
@@ -131,11 +122,32 @@ export DDNSS_KEYFILE="${KEYFILE}"
 # IP update
 # ------------------------------------------------------------------------------
 
+# The global IPv6 address of this Home Assistant host, as the Supervisor reports
+# it (primary interface first). Apps run in a Docker network, so the address a
+# request from the app comes from is not necessarily the host's own address;
+# sending it explicitly also works without IPv6 in the Supervisor's Docker
+# network. Prints nothing if the host has no global unicast address (2000::/3).
+host_ipv6() {
+    local address
+    address="$(bashio::api.supervisor GET /network/info false '
+        [.interfaces // [] | sort_by(if .primary then 0 else 1 end)[]
+            | select(.connected != false and .enabled != false)
+            | (.ipv6.address // [])[] | sub("/.*$"; "") | ascii_downcase
+            | select(test("^[23][0-9a-f]{3}:[0-9a-f:]+$"))][0] // empty' 2> /dev/null || true)"
+    if [[ "${address}" =~ ^[23][0-9a-f]{3}:[0-9a-f:]+$ ]]; then
+        echo "${address}"
+    fi
+    # bashio runs with errexit: no address is not an error.
+    return 0
+}
+
 # Update one address family. Returns 0 on success, 1 if ddnss.de refused the
 # request in a way that must slow the app down, 2 for other failures.
+#   $1 = label, $2 = endpoint URL, $3... = further query parameters (name=value)
 update_family() {
     local label="${1}" url="${2}"
-    if ddnss::request "${url}" "${UPDATE_KEY}" "${IP_HOSTS}"; then
+    shift 2
+    if ddnss::request "${url}" "${UPDATE_KEY}" "${IP_HOSTS}" "$@"; then
         bashio::log.info "${label}: ${IP_HOSTS} up to date ($(ddnss::describe))"
         return 0
     fi
@@ -259,8 +271,20 @@ fi
 
 failures=0
 last_cert_check=0
+HOST_IPV6=""
+ipv6_source=""
 while true; do
     refused=false
+    if [[ "${UPDATE_IPV6}" == true ]]; then
+        HOST_IPV6="$(host_ipv6)"
+        if [[ -n "${HOST_IPV6}" && "${ipv6_source}" != "${HOST_IPV6}" ]]; then
+            bashio::log.info "IPv6: this Home Assistant host has the address ${HOST_IPV6}"
+            ipv6_source="${HOST_IPV6}"
+        elif [[ -z "${HOST_IPV6}" && "${ipv6_source}" != "connection" ]]; then
+            bashio::log.info "IPv6: the Supervisor reports no global IPv6 address for this host; using the address the request to ip6.${DDNSS_API_DOMAIN} comes from"
+            ipv6_source="connection"
+        fi
+    fi
     if [[ "${UPDATE_IPV4}" == true ]]; then
         rc=0
         update_family "IPv4" "${DDNSS_URL_IPV4}" || rc=$?
@@ -268,9 +292,30 @@ while true; do
     fi
     if [[ "${UPDATE_IPV6}" == true && "${refused}" == false ]]; then
         rc=0
-        update_family "IPv6" "${DDNSS_URL_IPV6}" || rc=$?
+        if [[ -n "${HOST_IPV6}" ]]; then
+            # Over IPv4 with the address as ip6=: sets only the AAAA record and
+            # works without IPv6 inside the Docker network (DS-Lite lines too).
+            update_family "IPv6" "${DDNSS_URL_IPV4}" "ip6=${HOST_IPV6}" || rc=$?
+        else
+            update_family "IPv6" "${DDNSS_URL_IPV6}" || rc=$?
+        fi
         ((rc == 1)) && refused=true
     fi
+
+    # The TXT requests of the certificate go to the endpoint the IP updates use,
+    # so the address they set along the way is the one the updater sets anyway.
+    # With IPv6 only and a known host address they go over IPv4 with ip6=, so
+    # they set the AAAA record and leave the A record alone.
+    DDNSS_TXT_URL="${DDNSS_URL_IPV4}"
+    DDNSS_TXT_IP6=""
+    if [[ "${UPDATE_IPV4}" == false && "${UPDATE_IPV6}" == true ]]; then
+        if [[ -n "${HOST_IPV6}" ]]; then
+            DDNSS_TXT_IP6="${HOST_IPV6}"
+        else
+            DDNSS_TXT_URL="${DDNSS_URL_IPV6}"
+        fi
+    fi
+    export DDNSS_TXT_URL DDNSS_TXT_IP6
 
     if [[ "${refused}" == true ]]; then
         failures=$((failures + 1))

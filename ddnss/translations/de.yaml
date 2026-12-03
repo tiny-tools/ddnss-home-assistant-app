@@ -16,8 +16,8 @@ configuration:
   ipv6:
     name: IPv6 aktualisieren (AAAA-Record)
     description: >-
-      Setzt den AAAA-Record auf die IPv6-Adresse, mit der dieser Home-Assistant-Host ddnss.de erreicht.
-      Voraussetzung sind eine öffentliche IPv6-Adresse und aktiviertes IPv6 im Docker-Netz des Supervisors.
+      Setzt den AAAA-Record auf die öffentliche IPv6-Adresse dieses Home-Assistant-Hosts, wie der Supervisor sie
+      meldet. Bei DS-Lite-Anschlüssen ohne öffentliche IPv4-Adresse zusammen mit ausgeschaltetem IPv4 nutzen.
   interval:
     name: Intervall
     description: Sekunden zwischen zwei Aktualisierungen (mindestens 300).

@@ -16,8 +16,8 @@ configuration:
   ipv6:
     name: Update IPv6 (AAAA record)
     description: >-
-      Sets the AAAA record to the IPv6 address this Home Assistant host uses to reach ddnss.de. Needs a public
-      IPv6 address and IPv6 enabled for the Supervisor's Docker network.
+      Sets the AAAA record to the public IPv6 address of this Home Assistant host, as the Supervisor reports it.
+      Use it with IPv4 off on DS-Lite lines without a public IPv4 address.
   interval:
     name: Interval
     description: Seconds between two updates (at least 300).

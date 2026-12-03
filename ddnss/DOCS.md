@@ -77,16 +77,25 @@ app sends the request to `ip4.ddnss.de`, which takes the address the request com
 
 ### Option: `ipv6`
 
-`true` sets the AAAA record of the hosts to the IPv6 address this Home Assistant host uses to reach ddnss.de. The app
-sends the request to `ip6.ddnss.de`, which only answers over IPv6. This needs:
+`true` sets the AAAA record of the hosts to the global IPv6 address of this Home Assistant host. The app asks the
+Supervisor for the addresses of the host (primary network interface first) and sends the first public one
+(`2000::/3`, not `fd…` or `fe80…`) as `ip6=` over IPv4. This needs no IPv6 in the Supervisor's Docker network.
 
-- a public IPv6 address on the Home Assistant host (from your router), and
-- IPv6 enabled for the Supervisor's Docker network, so apps can use it (`ha docker options --enable-ipv6=true`, then
-  reboot the host).
+If the Supervisor reports no public IPv6 address, the app falls back to `ip6.ddnss.de`, which takes the address the
+request comes from; that needs IPv6 for the Supervisor's Docker network (`ha docker options --enable-ipv6=true`, then
+reboot the host).
 
-The AAAA record then points at the Home Assistant host itself, not at your router. Your router's firewall must allow
-incoming connections to that address. Leave the option off if your hosts should have no AAAA record or if another
-device updates it.
+The AAAA record points at the Home Assistant host itself, not at your router, so your router's firewall must allow
+incoming connections to that address and port (on a FRITZ!Box: a port sharing for the Home Assistant device with
+"IPv6" switched on). If the host uses temporary IPv6 addresses (privacy extensions), switch them off: the app may
+then report a temporary address, which changes regularly and which router rules usually do not cover. Leave the option
+off if your hosts
+should have no AAAA record or if another device updates it.
+
+**DS-Lite and other lines without a public IPv4 address** (common with cable and fibre providers): connections from
+outside can only reach Home Assistant over IPv6. Use `ipv4: false` and `ipv6: true`, and switch off "Als A-Eintrag
+ausliefern" for the host in the Control Center, so IPv4-only clients do not try the provider's shared address. Devices
+then need IPv6 too; most mobile networks have it, some hotel and office Wi-Fi networks do not.
 
 ### Option: `interval`
 
@@ -139,7 +148,8 @@ requests to `ip4.<domain>` and `ip6.<domain>`; the update key must exist in that
 - For a certificate, each name is validated on its own (DNS-01): the app sets the TXT record with `txtm=1`, waits
   until all nameservers of ddnss.de serve it, lets Let's Encrypt check it, and deletes the TXT records with `txtm=2`.
   Like an IP update, these requests also set the address of the host, through the same endpoint as the IP update.
-  With both `ipv4` and `ipv6` off they go to `ip4.ddnss.de` and set the A record to the public IPv4 address.
+  With `ipv6` only they carry the host's IPv6 address as `ip6=` and leave the A record alone. With both `ipv4` and
+  `ipv6` off they go to `ip4.ddnss.de` and set the A record to the public IPv4 address.
 - Free accounts keep at most 3 TXT records per host and up to 60 changing updates a day. One certificate run uses two
   changing updates per name.
 - The update key never appears in the log.
@@ -151,8 +161,10 @@ requests to `ip4.<domain>` and `ip6.<domain>`; the update key must exist in that
   account, or the key is not valid for it.
 - **"HTTP 503"**: too many requests from your network (for example several devices updating the same hosts), the
   daily limit, or a suspended account. The app backs off on its own.
-- **IPv6: "ip6.ddnss.de could not be reached"**: the Home Assistant host has no IPv6 connectivity, or IPv6 is off for
-  the Supervisor's Docker network.
+- **IPv6: "the Supervisor reports no global IPv6 address"**: the router does not give the Home Assistant host a
+  public IPv6 address (check the IPv6 settings of the router and of Home Assistant under Settings → System → Network).
+- **IPv6: "ip6.ddnss.de could not be reached"**: only after the fallback above; the Home Assistant host has no IPv6
+  connectivity, or IPv6 is off for the Supervisor's Docker network.
 - **Certificate fails**: try `staging: true` first. Make sure no other device or script changes the TXT records of
   the same hosts at the same time.
 
@@ -188,10 +200,15 @@ Ausführliche Anleitung: [ddnss.de/docs/home-assistant-app](https://ddnss.de/doc
 - `hosts`: vollständige Hostnamen. `all` aktualisiert alle Hosts des Keys; für ein Zertifikat sind trotzdem die
   Namen nötig. `*.nas-zuhause.ddnss.de` nimmt einen Wildcard-Namen in das Zertifikat auf.
 - `ipv4` (Standard `true`): setzt den A-Record auf die öffentliche IPv4-Adresse, über `ip4.ddnss.de`.
-- `ipv6` (Standard `false`): setzt den AAAA-Record auf die IPv6-Adresse des Home-Assistant-Hosts, über
-  `ip6.ddnss.de`. Voraussetzung sind eine öffentliche IPv6-Adresse und aktiviertes IPv6 im Docker-Netz des
-  Supervisors (`ha docker options --enable-ipv6=true`, danach Neustart). Die Firewall Ihres Routers muss Verbindungen
-  zu dieser Adresse zulassen.
+- `ipv6` (Standard `false`): setzt den AAAA-Record auf die öffentliche IPv6-Adresse des Home-Assistant-Hosts. Die
+  App fragt die Adresse beim Supervisor ab und sendet sie als `ip6=` über IPv4; IPv6 im Docker-Netz des Supervisors
+  ist dafür nicht nötig. Meldet der Supervisor keine öffentliche IPv6-Adresse, nutzt die App `ip6.ddnss.de` (dann ist
+  `ha docker options --enable-ipv6=true` mit Neustart nötig). Die Firewall Ihres Routers muss Verbindungen zu dieser
+  Adresse zulassen, bei einer FRITZ!Box über eine Portfreigabe für das Home-Assistant-Gerät mit aktiviertem IPv6.
+- **DS-Lite** (keine öffentliche IPv4-Adresse, häufig bei Kabel- und Glasfaseranschlüssen): Von außen ist Home
+  Assistant dann nur über IPv6 erreichbar. Stellen Sie `ipv4: false` und `ipv6: true` ein und schalten Sie im Control
+  Center beim Host „Als A-Eintrag ausliefern“ aus. Die zugreifenden Geräte brauchen ebenfalls IPv6; Mobilfunknetze
+  haben es meist, manche Hotel- und Firmen-WLANs nicht.
 - `interval`: Sekunden zwischen zwei Aktualisierungen, mindestens und standardmäßig 300.
 - `lets_encrypt.accept_terms`: schaltet Zertifikate ein; damit akzeptieren Sie das
   [Subscriber Agreement](https://letsencrypt.org/repository/) von Let's Encrypt. Die App prüft das Zertifikat alle
