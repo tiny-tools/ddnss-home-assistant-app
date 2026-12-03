@@ -1,14 +1,18 @@
 # Home Assistant App: ddnss.de
 
-This app keeps your [ddnss.de](https://ddnss.de) host names pointed at your Home Assistant installation and can get a
-free Let's Encrypt certificate for them, so you can reach Home Assistant from outside over HTTPS.
+This Home Assistant app keeps your [ddnss.de](https://ddnss.de) host names pointed at your Home Assistant
+installation over IPv4 and IPv6 and can get a free Let's Encrypt certificate for them, so you can reach Home
+Assistant from outside over HTTPS. ddnss.de is a free DynDNS (dynamic DNS) service and a DuckDNS alternative.
 
-ddnss.de is a free DynDNS (dynamic DNS) service. The app uses the same update API as routers and scripts and needs only the
-update key of your account.
+The app uses the same update API as routers and scripts and needs only the update key of your account. It is made by
+the operator of ddnss.de, not by the Home Assistant project. Full guide:
+[ddnss.de/en/docs/home-assistant-app](https://ddnss.de/en/docs/home-assistant-app).
 
 _Deutsche Anleitung: siehe [unten](#deutsch)._
 
 ## Installation
+
+Apps (called add-ons before Home Assistant 2026.2) are available on Home Assistant OS.
 
 1. In Home Assistant, go to **Settings** > **Apps** > **Install app**, open the menu (three dots) > **Repositories** and
    add `https://github.com/tiny-tools/ddnss-home-assistant-app`.
@@ -161,8 +165,11 @@ Questions and problems: [ddnss.de](https://ddnss.de) or the issue tracker of the
 
 ## Deutsch
 
-Diese App hält Ihre ddnss.de-Hostnamen auf die Adresse Ihrer Home-Assistant-Installation aktuell und kann dafür ein
-kostenloses Let's-Encrypt-Zertifikat beziehen. So erreichen Sie Home Assistant von unterwegs über HTTPS.
+Die App ddnss.de für Home Assistant hält Ihre Hostnamen bei ddnss.de, dem kostenlosen DynDNS-Dienst und einer
+Alternative zu DuckDNS, über IPv4 und IPv6 auf die Adresse Ihrer Home-Assistant-Installation aktuell und kann dafür
+ein kostenloses Let's-Encrypt-Zertifikat beziehen. So erreichen Sie Home Assistant von unterwegs über HTTPS. Die App
+(früher Add-on) läuft unter Home Assistant OS und stammt vom Betreiber von ddnss.de, nicht vom Home-Assistant-Projekt.
+Ausführliche Anleitung: [ddnss.de/docs/home-assistant-app](https://ddnss.de/docs/home-assistant-app).
 
 ### Einrichtung
 
