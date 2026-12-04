@@ -1,6 +1,6 @@
 # https://contributors.home-assistant.io/apps/reference/configuration/
 name: ddnss.de
-version: "0.3.0"
+version: "0.3.1"
 slug: ddnss
 description: >-
   Free DynDNS (dynamic DNS) from ddnss.de with Let's Encrypt certificates

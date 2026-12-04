@@ -7,7 +7,7 @@ Serves:
 - GET /addons/self/options/config: the Supervisor answer bashio::config reads, built from the options file.
 - GET /network/info: the Supervisor network info, from network.json next to the options file (no interfaces if
   that file is missing).
-- POST /_mode?mode=good|flood|badauth|error500: forces an answer for all later update requests.
+- POST /_mode?mode=good|flood|badauth|ucount|error500: forces an answer for all later update requests.
 - GET /_state: requests seen so far and the TXT records per host, as JSON.
 
 Usage: python3 stub_server.py <port> <options.json> <request log (JSONL)> [bind address, default 127.0.0.1]
@@ -123,6 +123,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.state.mode == "error500":
             self.send(500, [("Content-Type", HTML)], "911")
             return
+        if self.state.mode == "ucount":
+            body = page(
+                f"<p>{font('Error Occurred While Processing Request :')}</p>\n"
+                f"<blockquote>{font('- ucount : Maximum update count reached.')}</blockquote>"
+            )
+            self.send(200, [*BASE_HEADERS, *SECURITY_HEADERS, ("Content-Type", HTML)], body)
+            return
 
         key = params.get("key", [""])[0]
         hosts = [h.strip().lower() for h in ",".join(params.get("host", [])).split(",") if h.strip()]
@@ -162,7 +169,8 @@ class Handler(BaseHTTPRequestHandler):
             elif txtm == "2":
                 self.state.txt[host] = []
         headers = [*BASE_HEADERS, ("DDNSS-Response", "good"), ("DDNSS-Message", GOOD), ("good", GOOD)]
-        body = page(f"<p>{font(f'Updated {len(found)} hostname.')}</p>")
+        noun = "hostnames" if len(found) > 1 else "hostname"
+        body = page(f"<p>{font(f'Updated {len(found)} {noun}.')}</p>")
         self.send(200, [*headers, *SECURITY_HEADERS, ("Content-Type", HTML)], body)
 
 

@@ -269,7 +269,15 @@ start_app
 check "api_domain null means ddnss.de" wait_for_requests 1 30
 check "no test domain warning" log_lacks "API domain"
 
-echo "== HTTP 503 (anti-flooding, daily limit, suspended)"
+echo "== daily update limit (ucount)"
+options "\"${KEY}\"" '["nas-zuhause.ddnss.de"]' true false false
+start_stub
+mode ucount
+start_app
+check "ucount logged" wait_for_log "daily update limit of the account is reached (ucount)" 30
+check "backs off for 600 s" log_has "Waiting 600 s before the next request"
+
+echo "== HTTP 503 (anti-flooding)"
 options "\"${KEY}\"" '["nas-zuhause.ddnss.de"]' true true false
 start_stub
 mode flood
