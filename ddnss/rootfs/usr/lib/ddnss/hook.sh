@@ -16,9 +16,9 @@
 #     also publishes it at _acme-challenge.<host>; txtm=2 deletes all of them.
 #     A host holds one challenge value at a time, so dehydrated runs with
 #     --separate-challenges (deploy, validate, next).
-#   - Both requests also set the address of the sending address family, just
-#     like an IP update. Sending them to the endpoint the IP updates use keeps
-#     the address the same one the updater sets.
+#   - txtm=1 also sets the address of the sending address family, just like an
+#     IP update (txtm=2 leaves it alone). Sending the requests to the endpoint
+#     the IP updates use keeps the address the same one the updater sets.
 # ==============================================================================
 set -o nounset -o pipefail
 
