@@ -10,6 +10,7 @@
 #     the hosts that were found.
 #   - HTTP 200 with "- badauth :", "- notfqdn :", "- nohost :" or "- badysys :"
 #     lines in the body; DDNSS-Response carries the last error except nohost.
+#   - HTTP 200 with "- disabled :" and DDNSS-Response: disabled: the account is suspended
 #   - HTTP 200 with "- ucount :" and no DDNSS-Response: the daily update limit
 #     of the account is reached.
 #   - HTTP 503 "Sie wurden für kurze Zeit gesperrt, grund: flooding": too many
@@ -72,7 +73,7 @@ DDNSS_MIN_GAP="${DDNSS_MIN_GAP:-5}"
 DDNSS_STATE_FILE="${DDNSS_STATE_FILE:-/tmp/ddnss-last-request}"
 
 # Results of the last ddnss::request call.
-DDNSS_RESULT=""   # good | partial | badauth | notfqdn | nohost | badsys | ucount | blocked | http | unknown | connection
+DDNSS_RESULT=""   # good | partial | badauth | notfqdn | nohost | badsys | ucount | disabled | blocked | http | unknown | connection
 DDNSS_UPDATED=""  # N of "Updated N hostname."
 DDNSS_HTTP=""     # HTTP status code
 
@@ -151,7 +152,7 @@ ddnss::request() {
     DDNSS_HTTP="${status}"
 
     header="$(grep -i '^DDNSS-Response:' "${header_file}" | tail -n 1 | cut -d: -f2- | tr -d ' \r' | tr '[:upper:]' '[:lower:]' || true)"
-    errors="$(grep -oE -- '- (badauth|notfqdn|nohost|badysys|ucount) :' "${body_file}" | awk '{print $2}' | sort -u | tr '\n' ' ' || true)"
+    errors="$(grep -oE -- '- (badauth|notfqdn|nohost|badysys|ucount|disabled) :' "${body_file}" | awk '{print $2}' | sort -u | tr '\n' ' ' || true)"
     DDNSS_UPDATED="$(grep -oE 'Updated [0-9]+ hostname' "${body_file}" | head -n 1 | awk '{print $2}' || true)"
     rm -f "${body_file}" "${header_file}"
 
@@ -161,6 +162,8 @@ ddnss::request() {
         DDNSS_RESULT="http"
     elif [[ " ${errors}" == *" ucount "* ]]; then
         DDNSS_RESULT="ucount"
+    elif [[ " ${errors}" == *" disabled "* || "${header}" == "disabled" ]]; then
+        DDNSS_RESULT="disabled"
     elif [[ " ${errors}" == *" badauth "* || "${header}" == "badauth" ]]; then
         DDNSS_RESULT="badauth"
     elif [[ " ${errors}" == *" notfqdn "* || "${header}" == "notfqdn" ]]; then
@@ -194,6 +197,7 @@ ddnss::describe() {
         nohost) echo "none of the hosts belongs to the account of this update key (nohost)" ;;
         badsys) echo "the request was rejected (badysys)" ;;
         ucount) echo "ddnss.de refused the request: the daily update limit of the account is reached (ucount)" ;;
+        disabled) echo "ddnss.de refused the request: the account is suspended (disabled)" ;;
         blocked) echo "ddnss.de refused the request (HTTP 503: too many requests from this address)" ;;
         http) echo "unexpected HTTP status ${DDNSS_HTTP}" ;;
         connection) echo "ddnss.de could not be reached" ;;

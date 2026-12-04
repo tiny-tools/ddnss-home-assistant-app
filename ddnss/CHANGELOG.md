@@ -2,7 +2,8 @@
 
 ## 0.3.1
 
-- Recognises the answer `ucount` (daily update limit of the account reached) and backs off as for HTTP 503. Reads the
+- Recognises the answers `ucount` (daily update limit of the account reached) and `disabled` (account suspended) and
+  backs off as for HTTP 503. Reads the
   plural "Updated N hostnames." for several hosts.
 
 ## 0.3.0

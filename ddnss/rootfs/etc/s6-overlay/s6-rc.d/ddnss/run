@@ -172,7 +172,7 @@ update_family() {
         return 0
     fi
     case "${DDNSS_RESULT}" in
-        blocked | ucount | badauth)
+        blocked | ucount | disabled | badauth)
             bashio::log.error "${label}: $(ddnss::describe)"
             return 1
             ;;

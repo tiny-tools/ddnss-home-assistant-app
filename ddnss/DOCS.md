@@ -149,9 +149,9 @@ No other server can be chosen, so the update key only ever goes to ddnss.de or o
 - Every interval the app sends one request for IPv4 and, if enabled, one for IPv6, each with all host names.
 - Requests are at least 5 seconds apart, below the anti-flooding limit of ddnss.de (more than 6 requests in 20
   seconds block the address for a short time).
-- If ddnss.de refuses a request (HTTP 503: anti-flooding; "ucount": daily update limit of the account reached) or
-  rejects the update key, the app waits twice the interval before it tries again, and doubles the wait with every
-  further refusal up to an hour, but never less than the interval. Certificates are not touched while requests are
+- If ddnss.de refuses a request (HTTP 503: anti-flooding; "ucount": daily update limit of the account reached;
+  "disabled": account suspended) or rejects the update key, the app waits twice the interval before it tries again,
+  and doubles the wait with every further refusal up to an hour, but never less than the interval. Certificates are not touched while requests are
   refused.
 - For a certificate, each name is validated on its own (DNS-01): the app sets the TXT record with `txtm=1`, waits
   until all nameservers of ddnss.de serve it, lets Let's Encrypt check it, and deletes the TXT records with `txtm=2`.
@@ -169,6 +169,7 @@ No other server can be chosen, so the update key only ever goes to ddnss.de or o
   account, or the key is not valid for it.
 - **"HTTP 503"**: too many requests from your network (for example several devices updating the same hosts). The app
   backs off on its own.
+- **"disabled"**: the account is suspended. The Control Center shows the reason; the app backs off on its own.
 - **"ucount"**: the daily update limit of the account is reached (only updates that change an address count). The
   app backs off on its own.
 - **IPv6: "the Supervisor reports no global IPv6 address"**: the router does not give the Home Assistant host a
@@ -246,6 +247,7 @@ nutzen Sie für das Zertifikat besser einen eigenen Host.
 ### Grenzen
 
 Zwischen zwei Anfragen liegen mindestens 5 Sekunden. Lehnt ddnss.de eine Anfrage ab (HTTP 503: zu viele Anfragen;
-"ucount": Tageslimit des Kontos erreicht) oder ist der Update-Key falsch, wartet die App das doppelte Intervall
-und verdoppelt die Wartezeit bei jeder weiteren Ablehnung bis höchstens eine Stunde, mindestens aber ein Intervall.
+"ucount": Tageslimit des Kontos erreicht; "disabled": Konto gesperrt) oder ist der Update-Key falsch, wartet die App
+das doppelte Intervall und verdoppelt die Wartezeit bei jeder weiteren Ablehnung bis höchstens eine Stunde, mindestens
+aber ein Intervall.
 Der Update-Key erscheint nie im Protokoll.
