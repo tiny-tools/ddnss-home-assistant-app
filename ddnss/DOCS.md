@@ -111,6 +111,23 @@ Set it to `true` once you have read and accepted the Let's Encrypt
 (including wildcard names) and checks it every 12 hours. It is renewed 32 days before it expires. If the app cannot
 reach Let's Encrypt at startup (for example because the network is not up yet), it tries again every hour.
 
+Home Assistant reads the certificate only when it starts. After a renewal it keeps serving the old certificate until
+the next restart of Home Assistant (restarting the app is not enough). Restart Home Assistant at some point within the
+32 days before the old certificate expires, or let an automation do it, for example every Monday at 4 a.m.:
+
+```yaml
+automation:
+  - alias: "Weekly restart for renewed certificates"
+    triggers:
+      - trigger: time
+        at: "04:00:00"
+    conditions:
+      - condition: time
+        weekday: mon
+    actions:
+      - action: homeassistant.restart
+```
+
 **Important: while a certificate is issued, the app replaces all TXT records of the host names with the challenge
 value and deletes them afterwards.** If you keep TXT records on these hosts (for example SPF for your own mail
 server), set them again afterwards or use a separate host for the certificate.
@@ -129,6 +146,10 @@ Algorithm of the private key: `rsa`, `prime256v1` or `secp384r1` (default).
 
 File names of the full certificate chain (default `fullchain.pem`) and the private key (default `privkey.pem`) in
 `/ssl`. Other apps (for example NGINX or Mosquitto) can use the same files.
+
+Only one app may write these files. The DuckDNS app and the Let's Encrypt app use the same default names; if one of
+them still issues certificates, it overwrites the certificate of this app and the other way round. When you switch
+from DuckDNS, stop the DuckDNS app (or turn off its Let's Encrypt option) before you set the default file names here.
 
 ### Option: `api_domain` (hidden)
 
@@ -176,6 +197,9 @@ No other server can be chosen, so the update key only ever goes to ddnss.de or o
   public IPv6 address (check the IPv6 settings of the router and of Home Assistant under Settings → System → Network).
 - **IPv6: "ip6.ddnss.de could not be reached"**: only after the fallback above; the Home Assistant host has no IPv6
   connectivity, or IPv6 is off for the Supervisor's Docker network.
+- **The browser shows an old certificate or a wrong name** (for example a duckdns.org name): restart Home Assistant;
+  it loads the certificate only at startup. If the log does not say "Certificate copied to /ssl/…", another app (such
+  as DuckDNS) writes the same files.
 - **Certificate fails**: try `staging: true` first. Make sure no other device or script changes the TXT records of
   the same hosts at the same time.
 
@@ -224,13 +248,17 @@ Ausführliche Anleitung: [ddnss.de/docs/home-assistant-app](https://ddnss.de/doc
 - `lets_encrypt.accept_terms`: schaltet Zertifikate ein; damit akzeptieren Sie das
   [Subscriber Agreement](https://letsencrypt.org/repository/) von Let's Encrypt. Die App prüft das Zertifikat alle
   12 Stunden und erneuert es 32 Tage vor Ablauf. Ist Let's Encrypt beim Start nicht erreichbar, versucht die App es
-  stündlich erneut.
+  stündlich erneut. Home Assistant liest das Zertifikat nur beim Start: Nach einer Erneuerung starten Sie Home
+  Assistant innerhalb der 32 Tage bis zum Ablauf des alten Zertifikats neu (ein Neustart der App reicht nicht), oder
+  Sie lassen das eine Automation erledigen, siehe unten.
 - `lets_encrypt.staging`: nutzt die Test-Umgebung von Let's Encrypt. Browser vertrauen diesen Zertifikaten nicht.
-- `lets_encrypt.algo`, `certfile`, `keyfile`: Schlüsselalgorithmus und Dateinamen in `/ssl`.
+- `lets_encrypt.algo`, `certfile`, `keyfile`: Schlüsselalgorithmus und Dateinamen in `/ssl`. Nur eine App darf diese
+  Dateien schreiben. Die DuckDNS-App und die Let's-Encrypt-App nutzen dieselben Standardnamen und würden das
+  Zertifikat dieser App überschreiben. Beenden Sie beim Wechsel von DuckDNS die DuckDNS-App oder schalten Sie dort
+  Let's Encrypt aus.
 - `api_domain` (ausgeblendet, unter „Nicht verwendete optionale Konfigurationsoptionen anzeigen“): zum Testen vor
-  und nach Migrationen; belassen Sie den Wert bei `ddnss.de`. Erlaubt sind `ddnss.de` (Standard),
-  `ddnss-production.de` und `ddnss-staging.de`. Die App sendet ihre Anfragen dann an `ip4.<Domain>` und
-  `ip6.<Domain>`.
+  und nach Migrationen; belassen Sie den Wert bei `ddnss.de`. Erlaubt sind `ddnss.de` (Standard) und `host`: Mit
+  `host` nimmt die App die Domain aus den Hostnamen und sendet ihre Anfragen an `ip4.<Domain>` und `ip6.<Domain>`.
 
 Für Home Assistant tragen Sie in die `configuration.yaml` ein:
 
@@ -238,6 +266,22 @@ Für Home Assistant tragen Sie in die `configuration.yaml` ein:
 http:
   ssl_certificate: /ssl/fullchain.pem
   ssl_key: /ssl/privkey.pem
+```
+
+Damit ein erneuertes Zertifikat ohne Ihr Zutun geladen wird, kann eine Automation Home Assistant regelmäßig neu
+starten, zum Beispiel montags um 4 Uhr:
+
+```yaml
+automation:
+  - alias: "Wöchentlicher Neustart für erneuerte Zertifikate"
+    triggers:
+      - trigger: time
+        at: "04:00:00"
+    conditions:
+      - condition: time
+        weekday: mon
+    actions:
+      - action: homeassistant.restart
 ```
 
 **Wichtig:** Während ein Zertifikat ausgestellt wird, ersetzt die App alle TXT-Records der Hostnamen durch den
