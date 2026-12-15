@@ -274,7 +274,7 @@ options "\"${KEY}\"" '["nas-zuhause.ddnss.de"]' true false false
 start_stub
 mode ucount
 start_app
-check "ucount logged" wait_for_log "daily update limit of the account is reached (ucount)" 30
+check "ucount logged" wait_for_log "daily update limit of a host is reached (ucount)" 30
 check "backs off for 600 s" log_has "Waiting 600 s before the next request"
 
 echo "== suspended account (disabled)"

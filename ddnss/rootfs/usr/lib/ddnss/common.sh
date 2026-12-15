@@ -12,7 +12,7 @@
 #     lines in the body; DDNSS-Response carries the last error except nohost.
 #   - HTTP 200 with "- disabled :" and DDNSS-Response: disabled: the account is suspended
 #   - HTTP 200 with "- ucount :" and no DDNSS-Response: the daily update limit
-#     of the account is reached.
+#     of at least one requested host is reached.
 #   - HTTP 503 "Sie wurden für kurze Zeit gesperrt, grund: flooding": too many
 #     requests from this address.
 #
@@ -196,7 +196,7 @@ ddnss::describe() {
         notfqdn) echo "a host name is missing or invalid (notfqdn)" ;;
         nohost) echo "none of the hosts belongs to the account of this update key (nohost)" ;;
         badsys) echo "the request was rejected (badysys)" ;;
-        ucount) echo "ddnss.de refused the request: the daily update limit of the account is reached (ucount)" ;;
+        ucount) echo "ddnss.de refused the request: the daily update limit of a host is reached (ucount)" ;;
         disabled) echo "ddnss.de refused the request: the account is suspended (disabled)" ;;
         blocked) echo "ddnss.de refused the request (HTTP 503: too many requests from this address)" ;;
         http) echo "unexpected HTTP status ${DDNSS_HTTP}" ;;
