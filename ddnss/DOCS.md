@@ -187,7 +187,7 @@ No other server can be chosen, so the update key only ever goes to ddnss.de or o
 
 - **"the update key was rejected (badauth)"**: copy the key again from the Control Center.
 - **"only N of the requested hosts were updated"** or **"nohost"**: a host name is misspelled, belongs to another
-  account, or the key is not valid for it.
+  account, or the key is not allowed for it (an update key can be limited to selected hosts in the Control Center).
 - **"HTTP 503"**: too many requests from your network (for example several devices updating the same hosts). The app
   backs off on its own.
 - **"disabled"**: the account is suspended. The Control Center shows the reason; the app backs off on its own.

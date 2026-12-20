@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- Clearer message for `nohost`: besides a misspelled or unknown host name it names an update key that is limited
+  to other hosts.
+
 ## 0.3.1
 
 - Recognises the answers `ucount` (daily update limit of the account reached) and `disabled` (account suspended) and

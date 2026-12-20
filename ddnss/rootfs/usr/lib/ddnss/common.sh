@@ -194,7 +194,7 @@ ddnss::describe() {
         partial) echo "only ${DDNSS_UPDATED} of the requested hosts were updated; check that all host names exist in your account and that the update key covers them" ;;
         badauth) echo "the update key was rejected (badauth)" ;;
         notfqdn) echo "a host name is missing or invalid (notfqdn)" ;;
-        nohost) echo "none of the hosts belongs to the account of this update key (nohost)" ;;
+        nohost) echo "none of the hosts can be updated with this update key; check that each host name exists in the account of the key and that the key is allowed for it (nohost)" ;;
         badsys) echo "the request was rejected (badysys)" ;;
         ucount) echo "ddnss.de refused the request: the daily update limit of a host is reached (ucount)" ;;
         disabled) echo "ddnss.de refused the request: the account is suspended (disabled)" ;;
