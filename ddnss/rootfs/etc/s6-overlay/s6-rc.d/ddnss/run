@@ -172,7 +172,18 @@ update_family() {
         return 0
     fi
     case "${DDNSS_RESULT}" in
-        blocked | ucount | disabled | badauth)
+        ucount)
+            # The daily limit counts per host: ddnss.de still updated the other
+            # hosts of the request, so with several hosts the app keeps its
+            # regular interval and goes on with the next address family.
+            if [[ "${IP_HOSTS}" == "all" || "${IP_HOSTS}" == *,* ]]; then
+                bashio::log.warning "${label}: the daily update limit of at least one host is reached (ucount); the other hosts were updated"
+                return 2
+            fi
+            bashio::log.error "${label}: $(ddnss::describe)"
+            return 1
+            ;;
+        blocked | disabled | badauth)
             bashio::log.error "${label}: $(ddnss::describe)"
             return 1
             ;;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3
+
+- `ucount` with several hosts no longer slows the app down: ddnss.de still updates the other hosts, so the app
+  logs a warning, keeps its interval and goes on with IPv6. With a single host it backs off as before.
+
 ## 0.3.2
 
 - Clearer message for `nohost`: besides a misspelled or unknown host name it names an update key that is limited

@@ -12,7 +12,8 @@
 #     lines in the body; DDNSS-Response carries the last error except nohost.
 #   - HTTP 200 with "- disabled :" and DDNSS-Response: disabled: the account is suspended
 #   - HTTP 200 with "- ucount :" and no DDNSS-Response: the daily update limit
-#     of at least one requested host is reached.
+#     of at least one requested host is reached; the other hosts of the request
+#     are updated all the same.
 #   - HTTP 503 "Sie wurden für kurze Zeit gesperrt, grund: flooding": too many
 #     requests from this address.
 #

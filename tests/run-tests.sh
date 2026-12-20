@@ -277,6 +277,15 @@ start_app
 check "ucount logged" wait_for_log "daily update limit of a host is reached (ucount)" 30
 check "backs off for 600 s" log_has "Waiting 600 s before the next request"
 
+echo "== daily update limit of one of several hosts (ucount)"
+options "\"${KEY}\"" '["nas-zuhause.ddnss.de", "kamera.ddnss.de"]' true true false
+start_stub
+mode ucount
+start_app
+check "ucount of one host logged" wait_for_log "the other hosts were updated" 30
+check "IPv6 still sent" wait_for_requests 2 30
+check "no backoff" log_lacks "before the next request"
+
 echo "== suspended account (disabled)"
 options "\"${KEY}\"" '["nas-zuhause.ddnss.de"]' true false false
 start_stub

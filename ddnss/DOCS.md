@@ -170,10 +170,11 @@ No other server can be chosen, so the update key only ever goes to ddnss.de or o
 - Every interval the app sends one request for IPv4 and, if enabled, one for IPv6, each with all host names.
 - Requests are at least 5 seconds apart, below the anti-flooding limit of ddnss.de (more than 6 requests in 20
   seconds block the address for a short time).
-- If ddnss.de refuses a request (HTTP 503: anti-flooding; "ucount": daily update limit of a host reached;
+- If ddnss.de refuses a request (HTTP 503: anti-flooding; "ucount": daily update limit of the only host reached;
   "disabled": account suspended) or rejects the update key, the app waits twice the interval before it tries again,
   and doubles the wait with every further refusal up to an hour, but never less than the interval. Certificates are not touched while requests are
-  refused.
+  refused. With several hosts "ucount" is no refusal: ddnss.de still updates the other hosts, so the app logs a
+  warning and keeps its interval.
 - For a certificate, each name is validated on its own (DNS-01): the app sets the TXT record with `txtm=1`, waits
   until all nameservers of ddnss.de serve it, lets Let's Encrypt check it, and deletes the TXT records with `txtm=2`.
   Like an IP update, these requests also set the address of the host, through the same endpoint as the IP update.
@@ -191,8 +192,8 @@ No other server can be chosen, so the update key only ever goes to ddnss.de or o
 - **"HTTP 503"**: too many requests from your network (for example several devices updating the same hosts). The app
   backs off on its own.
 - **"disabled"**: the account is suspended. The Control Center shows the reason; the app backs off on its own.
-- **"ucount"**: the daily update limit of a host is reached (only updates that change an address count). The
-  app backs off on its own.
+- **"ucount"**: the daily update limit of a host is reached (only updates that change an address count). With one
+  host the app backs off on its own; with several hosts the others are still updated.
 - **IPv6: "the Supervisor reports no global IPv6 address"**: the router does not give the Home Assistant host a
   public IPv6 address (check the IPv6 settings of the router and of Home Assistant under Settings → System → Network).
 - **IPv6: "ip6.ddnss.de could not be reached"**: only after the fallback above; the Home Assistant host has no IPv6
@@ -291,7 +292,8 @@ nutzen Sie für das Zertifikat besser einen eigenen Host.
 ### Grenzen
 
 Zwischen zwei Anfragen liegen mindestens 5 Sekunden. Lehnt ddnss.de eine Anfrage ab (HTTP 503: zu viele Anfragen;
-"ucount": Tageslimit eines Hosts erreicht; "disabled": Konto gesperrt) oder ist der Update-Key falsch, wartet die App
-das doppelte Intervall und verdoppelt die Wartezeit bei jeder weiteren Ablehnung bis höchstens eine Stunde, mindestens
-aber ein Intervall.
+"ucount": Tageslimit des einzigen Hosts erreicht; "disabled": Konto gesperrt) oder ist der Update-Key falsch, wartet
+die App das doppelte Intervall und verdoppelt die Wartezeit bei jeder weiteren Ablehnung bis höchstens eine Stunde,
+mindestens aber ein Intervall. Bei mehreren Hosts aktualisiert ddnss.de die übrigen trotz "ucount" weiter; die App
+warnt dann nur und bleibt beim Intervall.
 Der Update-Key erscheint nie im Protokoll.
